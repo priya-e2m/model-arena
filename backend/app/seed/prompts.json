@@ -1,0 +1,146 @@
+[
+  {
+    "seed_key": "ad_copy_dental_headline",
+    "title": "Dental clinic Google Ads headline",
+    "category": "ad_copy",
+    "prompt_text": "Write a Google Ads headline for a family dental clinic in Dallas offering same-week appointments and gentle care. Maximum 30 characters. Return only the headline.",
+    "evaluation_guidelines": "Creativity, relevance, clear CTA/value, and strict 30-character limit compliance."
+  },
+  {
+    "seed_key": "ad_copy_fitness_launch",
+    "title": "Fitness app launch ad",
+    "category": "ad_copy",
+    "prompt_text": "Write short ad copy (headline + 1 sentence + CTA) for a new fitness app that creates 20-minute home workouts for busy parents. Tone: energetic but practical.",
+    "evaluation_guidelines": "Creativity, relevance to busy parents, clear CTA, and concise punchy copy."
+  },
+  {
+    "seed_key": "ad_copy_coffee_promo",
+    "title": "Coffee subscription promo",
+    "category": "ad_copy",
+    "prompt_text": "Create a promotional Instagram caption for a coffee subscription that delivers freshly roasted beans weekly. Include one emoji and a clear CTA. Keep under 280 characters.",
+    "evaluation_guidelines": "Creativity, relevance, clear CTA, and adherence to format/length constraints."
+  },
+  {
+    "seed_key": "ad_copy_saas_demo",
+    "title": "B2B SaaS demo CTA",
+    "category": "ad_copy",
+    "prompt_text": "Write a LinkedIn ad copy for a B2B SaaS product that automates invoice approvals. Audience: finance managers. Include a headline, 2 short benefit bullets, and a CTA to book a demo.",
+    "evaluation_guidelines": "Relevance to finance managers, clarity, persuasive benefits, and clear CTA."
+  },
+
+  {
+    "seed_key": "summarization_meeting_notes",
+    "title": "Meeting notes summary",
+    "category": "summarization",
+    "prompt_text": "Summarize the following meeting notes into 5 bullet points with owners and next steps.\n\nNotes: Product team met on April 12. Maya said the onboarding drop-off happens at step 2 (phone verification). Dev team (owner: Arjun) will investigate SMS delays by April 19. Design (owner: Lila) will propose a shorter onboarding flow by April 22. Marketing will pause new ads until onboarding fix ships. Support reported 18 tickets this week about OTP codes. Team agreed to review metrics next Tuesday.",
+    "evaluation_guidelines": "Accuracy, completeness (owners/dates/next steps), and conciseness."
+  },
+  {
+    "seed_key": "summarization_customer_call",
+    "title": "Customer call summary",
+    "category": "summarization",
+    "prompt_text": "Summarize this synthetic customer support call in 4 sentences. Include the customer's issue, what troubleshooting was done, outcome, and follow-up.\n\nCall: Customer Jane Doe said her invoice PDF downloads were failing with a 'timeout' error since yesterday. Agent confirmed her account was active, reproduced the issue, and cleared a stuck export job. Agent asked Jane to retry; download worked. Agent created ticket #INC-2045 for engineering to monitor export queue latency and promised an email update within 24 hours.",
+    "evaluation_guidelines": "Accuracy, completeness of key facts, and conciseness."
+  },
+  {
+    "seed_key": "summarization_policy_update",
+    "title": "Policy update summary",
+    "category": "summarization",
+    "prompt_text": "Summarize this policy update for employees in plain language. Use 3 bullets: What changed, Who is affected, What to do.\n\nPolicy: Effective May 1, all remote employees must connect through the company VPN when accessing internal dashboards. Contractors with existing approved device certificates are exempt until June 1. Employees should install VPN client v3.2 and complete MFA setup before April 28. Non-compliance may result in access being blocked.",
+    "evaluation_guidelines": "Accuracy, completeness, and clear concise plain-language summary."
+  },
+  {
+    "seed_key": "summarization_article",
+    "title": "Short article summary",
+    "category": "summarization",
+    "prompt_text": "Give a one-paragraph summary (max 80 words) of this text:\n\nA city pilot program added protected bike lanes to two downtown streets for six months. During the trial, bike usage rose 35%, while average car travel time increased by 2 minutes at peak hours. Local shops reported mixed results: cafes saw more foot traffic, but one hardware store reported delivery delays. The city council will vote next month on whether to make the lanes permanent and add loading zones to address delivery concerns.",
+    "evaluation_guidelines": "Accuracy, completeness of key tradeoffs/outcome, and conciseness (<=80 words)."
+  },
+
+  {
+    "seed_key": "data_extraction_resume_json",
+    "title": "Resume JSON extraction",
+    "category": "data_extraction",
+    "prompt_text": "Extract the following resume text into valid JSON with keys: candidate_name (string), role (string), years_experience (number), skills (array of strings), availability (string). If a field is missing, use null. Return JSON only.\n\nResume: Aarav Mehta applied for Dental Assistant. He has 3 years of experience. Skills include chairside support, sterilization, and patient intake. Available weekdays.",
+    "evaluation_guidelines": "Correct fields, valid JSON, no invented data, and proper null handling."
+  },
+  {
+    "seed_key": "data_extraction_invoice",
+    "title": "Invoice field extraction",
+    "category": "data_extraction",
+    "prompt_text": "Extract structured JSON from this invoice text. Keys: invoice_number, invoice_date, vendor_name, total_amount_usd (number), currency. Return JSON only.\n\nInvoice #INV-8842\nDate: 2026-03-14\nVendor: Bright Supplies LLC\nSubtotal: $450.00\nTax: $36.00\nTotal: $486.00 USD",
+    "evaluation_guidelines": "Correct fields, valid JSON, correct numeric parsing, and no invented data."
+  },
+  {
+    "seed_key": "data_extraction_support_ticket",
+    "title": "Support ticket extraction",
+    "category": "data_extraction",
+    "prompt_text": "Convert this support message into JSON with keys: customer_name, email, issue_category, priority, summary. Priority must be one of \"low\", \"medium\", \"high\". Use null for unknown fields. Return JSON only.\n\nMessage: Hi, I'm Sam Patel (sam.patel@example.com). I can't log in after the password reset and I'm blocked from payroll. Please help ASAP.",
+    "evaluation_guidelines": "Correct fields, valid JSON, correct priority enum, and no invented data."
+  },
+  {
+    "seed_key": "data_extraction_event",
+    "title": "Event details extraction",
+    "category": "data_extraction",
+    "prompt_text": "Extract event details into JSON with keys: event_name, date, start_time, location, speaker, registration_required (boolean). Return JSON only.\n\nText: Join us for \"AI for Ops\" on 2026-05-10 at 2:30 PM in Conference Room B. Speaker: Nina Rao. Registration is required.",
+    "evaluation_guidelines": "Correct fields, valid JSON, correct boolean/type parsing, and no invented data."
+  },
+
+  {
+    "seed_key": "coding_palindrome",
+    "title": "Palindrome function",
+    "category": "coding",
+    "prompt_text": "Write a Python function `is_palindrome(s: str) -> bool` that returns True if a string is a palindrome, ignoring case and non-alphanumeric characters. Include a brief time/space complexity note.",
+    "evaluation_guidelines": "Correctness, readability, edge-case handling, and efficiency."
+  },
+  {
+    "seed_key": "coding_sql_top_customers",
+    "title": "SQL top customers query",
+    "category": "coding",
+    "prompt_text": "Given tables `customers(id, name)` and `orders(id, customer_id, total_usd, created_at)`, write a SQL query to return the top 5 customers by total spend in 2026. Include customer name and total_spend.",
+    "evaluation_guidelines": "Correctness (joins/filter/group/order/limit), readability, and practical SQL style."
+  },
+  {
+    "seed_key": "coding_bugfix_js",
+    "title": "JavaScript bug fix",
+    "category": "coding",
+    "prompt_text": "Fix this JavaScript function so it returns the number of unique words in a sentence, case-insensitively, ignoring punctuation.\n\nfunction uniqueWordCount(text) {\n  const words = text.split(' ');\n  const set = new Set(words);\n  return set.size;\n}\n\nReturn the corrected function and a one-line explanation.",
+    "evaluation_guidelines": "Correctness, readability, and handling punctuation/case/extra spaces."
+  },
+  {
+    "seed_key": "coding_rate_limiter",
+    "title": "Rate limiter design in code",
+    "category": "coding",
+    "prompt_text": "Write a small Python class `RateLimiter` that allows up to N requests per rolling 60-second window per user_id. Provide `allow(user_id: str, now_ts: float) -> bool`. Keep it simple and thread-unsafe is fine.",
+    "evaluation_guidelines": "Correctness of rolling window logic, readability, and reasonable efficiency."
+  },
+
+  {
+    "seed_key": "reasoning_staffing_calculation",
+    "title": "Clinic staffing calculation",
+    "category": "reasoning",
+    "prompt_text": "A clinic needs 1 nurse for every 4 patients during an 8-hour shift. On Monday there are 48 patients, and each nurse works one 8-hour shift. How many nurses are needed for Monday? Show the calculation and the final answer.",
+    "evaluation_guidelines": "Logical consistency, correct arithmetic, and correct final answer."
+  },
+  {
+    "seed_key": "reasoning_delivery_tradeoff",
+    "title": "Delivery route tradeoff",
+    "category": "reasoning",
+    "prompt_text": "A delivery team must choose between Route A (90 minutes, $18 fuel, 95% on-time history) and Route B (70 minutes, $27 fuel, 80% on-time history) for a critical medical package. Which route should they choose and why? Give a clear recommendation.",
+    "evaluation_guidelines": "Logical consistency, weighing constraints, and a justified final recommendation."
+  },
+  {
+    "seed_key": "reasoning_discount_math",
+    "title": "Discount math",
+    "category": "reasoning",
+    "prompt_text": "A product costs $120. A store offers 25% off, then applies 8% sales tax to the discounted price. What is the final price? Show steps.",
+    "evaluation_guidelines": "Logical consistency, correct arithmetic steps, and correct final answer."
+  },
+  {
+    "seed_key": "reasoning_scheduling",
+    "title": "Scheduling logic puzzle",
+    "category": "reasoning",
+    "prompt_text": "Three tasks must be completed today: A takes 30 minutes, B takes 45 minutes, C takes 20 minutes. B cannot start until A is finished. There is only one person doing the tasks. What is the shortest total time to finish all tasks and in what order? Explain briefly.",
+    "evaluation_guidelines": "Logical consistency, correct reasoning about dependency, and correct final answer."
+  }
+]
