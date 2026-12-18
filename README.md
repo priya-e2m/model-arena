@@ -1,0 +1,111 @@
+# Model Arena for the Team (MVP)
+
+Internal tool to compare 3 AI model answers side-by-side on real team tasks, vote blind, reveal model identities/metrics, and track a leaderboard by task type.
+
+This MVP is **dummy-data ready**: by default it runs with deterministic mock providers (no API keys required) so the full flow works locally. Real Google/Groq providers are included and can be enabled via env config.
+
+## Stack
+- Frontend: React + TypeScript + Tailwind CSS (Vite)
+- Backend: FastAPI (async) + Pydantic + SQLAlchemy + Alembic + Pytest
+- DB: PostgreSQL
+- Providers: Google AI Studio (Gemini) + Groq (configurable), behind a common `LLMProvider` interface
+- Docker Compose for local run (frontend + backend + postgres + migrations + seed)
+
+## Quick start (Docker)
+1. Copy env file:
+   ```bash
+   cp .env.example .env
+   ```
+2. Start everything:
+   ```bash
+   docker compose up --build
+   ```
+3. Open:
+   - Frontend: http://localhost:5173
+   - Backend API: http://localhost:8000/api/health
+   - API docs: http://localhost:8000/docs
+
+`docker compose up` runs Postgres, applies Alembic migrations, seeds 20 prompts, then starts backend and frontend.
+
+## Default demo mode (no keys needed)
+`.env.example` defaults to `USE_DUMMY_PROVIDERS=true`.
+- 3 configured mock models (2 providers: `google`, `groq`) run in parallel.
+- Responses are synthetic but the full product flow is real (persisted rounds/votes, blind reveal, leaderboard).
+- You can simulate a timeout with `FORCE_TIMEOUT_MODEL_KEY=groq-qwen-mock` (or any configured model key).
+
+## Using real providers
+Set in `.env`:
+```env
+USE_DUMMY_PROVIDERS=false
+GOOGLE_API_KEY=...
+GROQ_API_KEY=...
+```
+Then confirm/adjust model IDs in env (`MODEL_*` vars). The backend uses the same provider interface and runner; adding a model is config-only.
+
+## Project structure
+- `backend/` FastAPI app, providers, Alembic migrations, seed data, tests
+- `frontend/` React/Vite app (Arena + Leaderboard)
+- `docker-compose.yml` local orchestration
+- `.github/workflows/ci.yml` CI (backend tests/lint, frontend build/typecheck)
+
+## Core flow
+1. Pick task category + seeded/custom prompt.
+2. Backend runs same prompt on 3 configured models in parallel (`asyncio.gather`) with per-provider timeout.
+3. UI shows anonymized Answer A/B/C (randomized order). Pre-vote API response contains no model identity/metrics.
+4. User votes blind (one vote per evaluator per round, enforced server-side + DB unique constraint).
+5. Reveal shows model name, exact model ID, latency, token usage, actual cost, and estimated paid cost.
+6. Leaderboard aggregates by task type / overall.
+
+## API
+- `GET /api/health`
+- `GET /api/prompts?category=`
+- `POST /api/rounds` (runs models, returns anonymized responses only)
+- `POST /api/rounds/{round_id}/vote` (records vote, returns reveal + metrics)
+- `GET /api/rounds` (history)
+- `GET /api/rounds/{round_id}` (round detail; reveal fields only after vote)
+- `GET /api/leaderboard?category=`
+
+## Tests
+Backend tests mock providers (no API keys required).
+
+Run locally:
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+pip install -r requirements.txt -r requirements-dev.txt
+pytest -q
+```
+
+Frontend:
+```bash
+cd frontend
+npm install
+npm run typecheck
+npm run build
+```
+
+## Demo script (manual)
+1. **Run + vote:** Arena -> select `Ad Copy` -> pick "Dental clinic Google Ads headline" -> Run Arena -> vote for A/B/C.
+2. **Reveal:** confirm model names/IDs, latency, tokens, actual/estimated cost appear after vote.
+3. **Leaderboard:** open Leaderboard -> filter by `Ad Copy` -> verify win rate + sample size updated.
+4. **Timeout handling:** set `FORCE_TIMEOUT_MODEL_KEY=groq-llama-mock` in `.env`, restart backend, run a round -> one answer shows timeout/error but others render and round is votable; if all fail, UI shows error + retry.
+
+## Deployment notes
+### Frontend (Vercel)
+- Project root: `frontend/`
+- Build command: `npm run build`
+- Output: `dist`
+- Env: `VITE_API_BASE_URL=https://<your-backend>/api`
+- `frontend/vercel.json` includes SPA rewrite.
+
+### Backend + DB (Railway)
+- Deploy `backend/` using `backend/Dockerfile`.
+- `backend/railway.json` is included with build/deploy config and health check.
+- Provision Railway PostgreSQL and set `DATABASE_URL`.
+- Set env vars from `.env.example` (`USE_DUMMY_PROVIDERS`, model config, CORS origins, timeout).
+- Start command runs migrations + seed then uvicorn (see Dockerfile).
+- Set `ALLOWED_ORIGINS` to your Vercel frontend URL.
+
+## Environment variables
+See `.env.example` for full list (API keys, DB URL, model config, timeout, CORS, access key placeholder, dummy/timeout simulation flags).
