@@ -1,3 +1,4 @@
+from app.providers.registry import get_provider_catalog
 from app.seed.seed import seed_prompts
 
 
@@ -30,3 +31,25 @@ def test_no_identity_leakage_before_vote(client, monkeypatch):
     assert d["my_vote_recorded"] is False
     for r in d["responses"]:
         assert forbidden.isdisjoint(r.keys())
+
+
+def test_pre_vote_answer_text_has_no_model_identity(client):
+    identities: list[str] = []
+    for model in get_provider_catalog():
+        identities.extend([model.get("display_name", ""), model["key"], model["model_id"]])
+    identities = [value for value in identities if value]
+
+    res = client.post(
+        "/api/rounds",
+        json={
+            "category": "summarization",
+            "custom_prompt_text": "Summarize this paragraph in two sentences and give a next step.",
+        },
+    )
+    assert res.status_code == 200
+    assert len(res.json()["responses"]) == 3
+
+    for response in res.json()["responses"]:
+        visible_text = f"{response.get('text') or ''} {response.get('error_message') or ''}".lower()
+        for identity in identities:
+            assert identity.lower() not in visible_text

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, getEvaluatorId } from '../api/client'
-import { CATEGORIES, type Category, type PromptItem, type RoundCreated, type VoteResult } from '../types'
+import { CATEGORIES, type Category, type PromptItem, type RevealedResponse, type RoundCreated, type VoteResult } from '../types'
 
 const DEFAULT_CATEGORY: Category = 'ad_copy'
 
@@ -194,7 +194,8 @@ export default function ArenaPage() {
 
           <div className="grid gap-4 lg:grid-cols-3">
             {visibleResponses.map((r) => {
-              const revealed = 'model_id' in r ? (r as any) : null
+              // Identity is only ever rendered after this browser has recorded its vote.
+              const revealed: RevealedResponse | null = reveal ? (r as RevealedResponse) : null
               const isWinner = revealed?.is_winner
               return (
                 <div key={r.response_id} className={`rounded-2xl border bg-white shadow-card p-4 flex flex-col ${isWinner ? 'border-emerald-400 ring-2 ring-emerald-100' : 'border-ink/10'}`}>

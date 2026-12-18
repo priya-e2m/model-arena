@@ -69,7 +69,7 @@ class DummyProvider(LLMProvider):
             return "Total nurse-hours needed = 12 nurses * 8 hours = 96 nurse-hours. Each nurse works 8 hours, so nurses needed = 96 / 8 = 12 nurses per day. For 7 days with same coverage, schedule 12 nurses per shift-day (96 nurse-hours/day)."
         if "summar" in p:
             return (
-                f"[{self.display_name} mock summary] Key points: the text describes the main issue, the actions taken, and the outcome. "
+                "[Mock answer] Key points: the text describes the main issue, the actions taken, and the outcome. "
                 "Important details are preserved while removing repetition. Recommendation/next step is stated clearly."
             )
         if "code" in p or "function" in p or "python" in p:
@@ -77,6 +77,6 @@ class DummyProvider(LLMProvider):
         if "ad copy" in p or "headline" in p or "cta" in p:
             return "Bright smiles, gentle care. Book your dental visit today and feel the difference. Call now for same-week appointments."
         return (
-            f"[{self.display_name} mock answer] Based on the prompt, here is a clear, structured response. "
+            "[Mock answer] Based on the prompt, here is a clear, structured response. "
             "It addresses the request directly, gives a practical recommendation, and stays concise."
         )
