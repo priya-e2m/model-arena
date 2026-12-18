@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
+import { buildModelColors, EfficiencyCharts, ReliabilityChart, WinRateChart } from '../components/LeaderboardCharts'
 import { CATEGORIES, type Category, type LeaderboardResponse } from '../types'
 
 export default function LeaderboardPage() {
@@ -23,6 +24,9 @@ export default function LeaderboardPage() {
 
   useEffect(() => { void load() }, [category])
 
+  const chartRows = data?.rows ?? []
+  const chartColors = buildModelColors(chartRows)
+
   return (
     <div className="space-y-5">
       <section className="bg-white/80 border border-ink/10 rounded-2xl shadow-card p-5">
@@ -45,6 +49,16 @@ export default function LeaderboardPage() {
         {data?.note && <p className="mt-3 text-xs text-ink/60">{data.note}</p>}
         {error && <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</div>}
       </section>
+
+      {!loading && chartRows.length > 0 && (
+        <>
+          <section className="grid gap-4 xl:grid-cols-2">
+            <WinRateChart rows={chartRows} colors={chartColors} />
+            <ReliabilityChart rows={chartRows} colors={chartColors} />
+          </section>
+          <EfficiencyCharts rows={chartRows} colors={chartColors} />
+        </>
+      )}
 
       <section className="bg-white border border-ink/10 rounded-2xl shadow-card overflow-hidden">
         <div className="overflow-x-auto">
