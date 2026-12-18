@@ -27,6 +27,7 @@ export default function ArenaPage() {
   const [round, setRound] = useState<RoundCreated | null>(null)
   const [reveal, setReveal] = useState<VoteResult | null>(null)
   const [votedResponseId, setVotedResponseId] = useState<string | null>(null)
+  const [roundPromptId, setRoundPromptId] = useState<string | null>(null)
 
   const evaluatorId = useMemo(() => getEvaluatorId(), [])
   const selectedPrompt = prompts.find((p) => p.id === promptId)
@@ -51,20 +52,13 @@ export default function ArenaPage() {
 
   const canRun = !running && (promptId || customPrompt.trim().length > 0) && customPrompt.trim().length <= 6000
 
-  async function onRun() {
+  async function startRound(payload: { category: Category; prompt_id: string | null; custom_prompt_text: string | null }) {
     setError(null)
     setReveal(null)
     setVotedResponseId(null)
-    const trimmed = customPrompt.trim()
-    if (!promptId && !trimmed) { setError('Please pick a seeded prompt or enter a custom prompt.'); return }
-    if (trimmed.length > 6000) { setError('Prompt is too long (max 6000 characters).'); return }
     setRunning(true)
     try {
-      const data = await api.createRound({
-        category,
-        prompt_id: trimmed ? null : promptId,
-        custom_prompt_text: trimmed || null,
-      })
+      const data = await api.createRound(payload)
       setRound(data)
       if (data.all_failed) setError(data.message || 'All models failed for this round. Please retry.')
     } catch (e: any) {
@@ -73,6 +67,33 @@ export default function ArenaPage() {
     } finally {
       setRunning(false)
     }
+  }
+
+  async function onRun() {
+    const trimmed = customPrompt.trim()
+    if (!promptId && !trimmed) { setError('Please pick a seeded prompt or enter a custom prompt.'); return }
+    if (trimmed.length > 6000) { setError('Prompt is too long (max 6000 characters).'); return }
+    setRoundPromptId(trimmed ? null : promptId)
+    await startRound({
+      category,
+      prompt_id: trimmed ? null : promptId,
+      custom_prompt_text: trimmed || null,
+    })
+  }
+
+  async function onNewRound() {
+    if (running || loadingPrompts) return
+    const currentId = roundPromptId || promptId
+    const candidates = prompts.length > 1 ? prompts.filter((p) => p.id !== currentId) : prompts
+    const next = candidates[Math.floor(Math.random() * candidates.length)]
+    if (!next) {
+      setError('No other seeded prompt is available in this category.')
+      return
+    }
+    setPromptId(next.id)
+    setCustomPrompt('')
+    setRoundPromptId(next.id)
+    await startRound({ category, prompt_id: next.id, custom_prompt_text: null })
   }
 
   async function onVote(responseId: string | null, isTie = false) {
@@ -94,13 +115,6 @@ export default function ArenaPage() {
     }
   }
 
-  function onResetRound() {
-    setRound(null)
-    setReveal(null)
-    setVotedResponseId(null)
-    setError(null)
-  }
-
   const visibleResponses = reveal ? reveal.responses : round?.responses || []
 
   return (
@@ -111,7 +125,7 @@ export default function ArenaPage() {
             <label className="block text-sm font-semibold text-ink mb-1">Task category</label>
             <select
               value={category}
-              onChange={(e) => { setCategory(e.target.value as Category); setCustomPrompt(''); setRound(null); setReveal(null); }}
+              onChange={(e) => { setCategory(e.target.value as Category); setCustomPrompt(''); setRound(null); setReveal(null); setVotedResponseId(null); setRoundPromptId(null); }}
               className="w-full rounded-lg border border-ink/15 bg-white px-3 py-2"
             >
               {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
@@ -186,9 +200,21 @@ export default function ArenaPage() {
               <p className="text-sm text-ink/70">
                 {reveal ? 'Vote recorded. Model identities and metrics are revealed.' : 'Answers are anonymized. Pick the best one before seeing model identities.'}
               </p>
+              <p className="mt-1 text-xs text-ink/60">
+                <span className="font-semibold">Prompt:</span>{' '}
+                {prompts.find((p) => p.id === roundPromptId)?.title
+                  ?? (round.prompt_text.length > 90 ? `${round.prompt_text.slice(0, 90)}…` : round.prompt_text)}
+              </p>
             </div>
             <div className="flex gap-2">
-              <button onClick={onResetRound} className="rounded-lg border border-ink/20 px-3 py-2 text-sm hover:bg-white">New round</button>
+              <button
+                onClick={() => void onNewRound()}
+                disabled={running || loadingPrompts}
+                title="Load another prompt in this category and start a fresh blind vote"
+                className="rounded-lg border border-ink/20 px-3 py-2 text-sm hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {running ? 'Loading next prompt...' : 'New round (next prompt)'}
+              </button>
             </div>
           </div>
 
