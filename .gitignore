@@ -10,6 +10,8 @@ venv/
 .ruff_cache/
 dist/
 build/
+*.db
+*.log
 
 # Node
 node_modules/
