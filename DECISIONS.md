@@ -37,3 +37,21 @@ We use provider-reported token counts when available. Cost formula: `(input_toke
 
 ## 9. Features postponed
 Elo ratings, streaming, AI-as-judge, multi-turn chat, fine-tuning, RAG, MCP, PDF/Excel export, complex roles, and full auth/SSO.
+
+
+## Vote Choice Enum & LLM-as-a-Judge
+
+- **Unified `votes.choice` enum (`A` | `B` | `C` | `tie` | `none`)**: Replaces `is_tie`/`is_negative` booleans while keeping a nullable `winning_response_id` and `UNIQUE(round_id, evaluator_id)`. `tie` and `none` rounds count toward `evaluated_rounds` (sample size) without awarding a win to any model, and are surfaced separately on the leaderboard.
+- **Judge Model Selection (`JUDGE_PROVIDER`, `JUDGE_MODEL`)**: Defaults to `google` / `gemini-2.0-flash`, which is distinct from the three competitor models (`gemini-1.5-flash`, `llama-3.3-70b-versatile`, `qwen-qwq-32b`) to reduce **self-preference bias** (models favouring their own outputs).
+- **Position-Bias Mitigation**: The judge receives anonymised responses with no model names, and their presentation order (`A`/`B`/`C`) is re-shuffled independently before calling the judge; the judge's pick is then mapped back to the underlying `response_id` and canonical `anonymous_label`.
+- **Failure Isolation & Ground Truth**: The judge runs asynchronously *after* the human vote is committed, at `temperature=0` with a 30s timeout and 1 retry on invalid JSON. Judge failures are persisted with `status="failed"` and return `agreement="unavailable"` without blocking voting. **Human votes remain the ground truth** for model quality—LLM judges are useful for scalable directional signal and agreement tracking, not as a replacement for human preference.
+
+
+## OpenRouter Free Models & Provider vs Vendor
+
+- **OpenRouter (`openrouter`)**: Single API route (`https://openrouter.ai/api/v1/chat/completions`) serving all three arena competitors:
+  - `nvidia/nemotron-3-ultra-550b-a55b:free` (Vendor: NVIDIA, 60s timeout)
+  - `inclusionai/ling-3.2-flash:free` (Vendor: Ant Group / inclusionAI, 30s timeout)
+  - `liquid/lfm-3-1.7b:free` (Vendor: Liquid AI, 30s timeout)
+- **Provider vs Vendor**: `provider` records the API route (`openrouter`), while `vendor` records the model maker (`NVIDIA`, `Ant Group (inclusionAI)`, `Liquid AI`).
+- **Free-Tier Caveats**: Actual cost is `$0`; reasoning (`<think>` blocks / `reasoning` field) is stripped before display, and reasoning tokens are added to `output_tokens` when reported.

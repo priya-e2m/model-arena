@@ -32,3 +32,17 @@ def test_leaderboard_aggregation_and_category_filter(client):
     assert total_eval == 3  # 3 models participated in 1 evaluated round
     # winner_model_1 got the vote in reasoning round
     assert r_rows[winner_model_1]["wins"] == 1
+
+
+def test_negative_vote_counts_sample_but_no_win(client):
+    created = client.post("/api/rounds", json={"category": "ad_copy", "custom_prompt_text": "Write a short ad."})
+    round_id = created.json()["round_id"]
+
+    voted = client.post(f"/api/rounds/{round_id}/vote", json={"evaluator_id": "e-neg", "is_negative": True})
+    assert voted.status_code == 200
+    assert voted.json()["is_negative"] is True
+
+    leaderboard = client.get("/api/leaderboard?category=ad_copy").json()
+    assert leaderboard["negative_rounds"] == 1
+    assert sum(row["evaluated_rounds"] for row in leaderboard["rows"]) == 3
+    assert sum(row["wins"] for row in leaderboard["rows"]) == 0

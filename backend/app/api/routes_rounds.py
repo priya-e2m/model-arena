@@ -5,9 +5,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.db import get_db
-from app.models import Round, Vote
+from app.models import JudgeVerdict, Response, Round, Vote
+from app.providers.registry import get_configured_providers
 from app.schemas import (
     AnonResponseOut,
+    JudgeVerdictOut,
     RevealedResponseOut,
     RoundCreate,
     RoundCreatedOut,
@@ -15,7 +17,8 @@ from app.schemas import (
     VoteCreate,
     VoteResultOut,
 )
-from app.services.arena_runner import run_round
+from app.services.arena_runner import SYSTEM_PROMPT, run_round
+from app.services.judge import compute_agreement, run_judge_for_round
 
 router = APIRouter(tags=["rounds"])
 
@@ -134,8 +137,29 @@ def get_round(round_id: str, evaluator_id: str | None = None, db: Session = Depe
         ]
         return base
     # reveal after vote
-    base["is_tie"] = my_vote.is_tie
+    verdict = db.execute(select(JudgeVerdict).where(JudgeVerdict.round_id == round_row.id)).scalar_one_or_none()
+    base["choice"] = my_vote.choice
+    base["is_tie"] = my_vote.choice == "tie"
+    base["is_negative"] = my_vote.choice == "none"
     base["your_vote_response_id"] = my_vote.winning_response_id
+    base["agreement"] = compute_agreement(my_vote, verdict)
+    base["judge_verdict"] = (
+        JudgeVerdictOut(
+            judge_provider=verdict.judge_provider,
+            judge_model_id=verdict.judge_model_id,
+            status=verdict.status,
+            choice=verdict.choice,  # type: ignore
+            winning_response_id=verdict.winning_response_id,
+            reasoning=verdict.reasoning,
+            error_message=verdict.error_message,
+            latency_ms=verdict.latency_ms,
+            input_tokens=verdict.input_tokens,
+            output_tokens=verdict.output_tokens,
+            estimated_cost=verdict.estimated_cost,
+        ).model_dump()
+        if verdict
+        else None
+    )
     base["responses"] = [
         {
             "response_id": r.id,
@@ -160,7 +184,7 @@ def get_round(round_id: str, evaluator_id: str | None = None, db: Session = Depe
 
 
 @router.post("/rounds/{round_id}/vote", response_model=VoteResultOut)
-def vote_round(round_id: str, payload: VoteCreate, db: Session = Depends(get_db)):
+async def vote_round(round_id: str, payload: VoteCreate, db: Session = Depends(get_db)):
     round_row = db.execute(
         select(Round).options(joinedload(Round.prompt), joinedload(Round.responses), joinedload(Round.votes)).where(Round.id == round_id)
     ).unique().scalar_one_or_none()
@@ -172,22 +196,42 @@ def vote_round(round_id: str, payload: VoteCreate, db: Session = Depends(get_db)
         raise HTTPException(status_code=409, detail="You have already voted on this round")
 
     responses = sorted(round_row.responses, key=lambda r: r.display_position)
-    response_ids = {r.id for r in responses}
-    if payload.winning_response_id and payload.winning_response_id not in response_ids:
-        raise HTTPException(status_code=400, detail="winning_response_id does not belong to this round")
-    if not payload.is_tie and not payload.winning_response_id:
-        raise HTTPException(status_code=400, detail="winning_response_id is required unless is_tie is true")
+    by_id = {r.id: r for r in responses}
+    by_label = {r.anonymous_label: r for r in responses}
 
-    # Prevent voting on all-failed rounds (no successful answer to compare) unless tie? better reject.
+    if payload.choice is not None:
+        resolved_choice = payload.choice
+        if resolved_choice in ("tie", "none"):
+            resolved_winning_id = None
+        else:
+            target = by_label.get(resolved_choice)
+            if not target:
+                raise HTTPException(status_code=400, detail=f"Choice {resolved_choice} does not exist in this round")
+            if payload.winning_response_id and payload.winning_response_id != target.id:
+                raise HTTPException(status_code=400, detail="winning_response_id does not match choice")
+            resolved_winning_id = target.id
+    elif payload.is_negative:
+        resolved_choice = "none"
+        resolved_winning_id = None
+    elif payload.is_tie:
+        resolved_choice = "tie"
+        resolved_winning_id = None
+    else:
+        if not payload.winning_response_id or payload.winning_response_id not in by_id:
+            raise HTTPException(status_code=400, detail="winning_response_id does not belong to this round")
+        resolved_winning_id = payload.winning_response_id
+        resolved_choice = by_id[resolved_winning_id].anonymous_label  # type: ignore
+
+    # A negative ("none") vote is valid even when no model returned a usable answer.
     success_count = sum(1 for r in responses if r.status == "success")
-    if success_count == 0:
-        raise HTTPException(status_code=400, detail="Cannot vote on a round where all models failed")
+    if success_count == 0 and resolved_choice != "none":
+        raise HTTPException(status_code=400, detail="Cannot vote on a round where all models failed unless you mark it negative")
 
     vote = Vote(
         round_id=round_row.id,
         evaluator_id=payload.evaluator_id,
-        winning_response_id=payload.winning_response_id,
-        is_tie=payload.is_tie,
+        choice=resolved_choice,
+        winning_response_id=resolved_winning_id,
     )
     db.add(vote)
     try:
@@ -201,12 +245,32 @@ def vote_round(round_id: str, payload: VoteCreate, db: Session = Depends(get_db)
         raise
     db.refresh(vote)
 
+    prompt_text = _prompt_text_for_round(round_row)
+    verdict = await run_judge_for_round(db, round_row, prompt_text, responses)
+    agreement = compute_agreement(vote, verdict)
+
     return VoteResultOut(
         round_id=round_row.id,
         category=round_row.category,  # type: ignore
-        prompt_text=_prompt_text_for_round(round_row),
+        prompt_text=prompt_text,
+        choice=vote.choice,  # type: ignore
         your_vote_response_id=vote.winning_response_id,
-        is_tie=vote.is_tie,
+        is_tie=(vote.choice == "tie"),
+        is_negative=(vote.choice == "none"),
+        judge_verdict=JudgeVerdictOut(
+            judge_provider=verdict.judge_provider,
+            judge_model_id=verdict.judge_model_id,
+            status=verdict.status,
+            choice=verdict.choice,  # type: ignore
+            winning_response_id=verdict.winning_response_id,
+            reasoning=verdict.reasoning,
+            error_message=verdict.error_message,
+            latency_ms=verdict.latency_ms,
+            input_tokens=verdict.input_tokens,
+            output_tokens=verdict.output_tokens,
+            estimated_cost=verdict.estimated_cost,
+        ),
+        agreement=agreement,
         responses=[
             RevealedResponseOut(
                 response_id=r.id,
@@ -227,4 +291,50 @@ def vote_round(round_id: str, payload: VoteCreate, db: Session = Depends(get_db)
             )
             for r in responses
         ],
+    )
+
+
+@router.post("/rounds/{round_id}/responses/{response_id}/retry", response_model=AnonResponseOut)
+async def retry_round_response(round_id: str, response_id: str, db: Session = Depends(get_db)):
+    round_row = db.execute(
+        select(Round).options(joinedload(Round.prompt), joinedload(Round.responses)).where(Round.id == round_id)
+    ).unique().scalar_one_or_none()
+    if not round_row:
+        raise HTTPException(status_code=404, detail="Round not found")
+
+    resp = next((r for r in round_row.responses if r.id == response_id), None)
+    if not resp:
+        raise HTTPException(status_code=404, detail="Response not found")
+
+    providers = {p.model_key: p for p in get_configured_providers()}
+    provider = providers.get(resp.model_key)
+    if not provider:
+        raise HTTPException(status_code=400, detail=f"Provider {resp.model_key} is not configured")
+
+    prompt_text = _prompt_text_for_round(round_row)
+    res = await provider.generate(
+        prompt=prompt_text,
+        system_prompt=SYSTEM_PROMPT,
+        temperature=0.7,
+        max_tokens=900,
+        timeout_s=getattr(provider, "timeout_seconds", 30.0),
+    )
+    resp.text = res.text
+    resp.status = res.status
+    resp.error_message = res.error_message
+    resp.latency_ms = res.latency_ms
+    resp.input_tokens = res.input_tokens
+    resp.output_tokens = res.output_tokens
+    resp.actual_cost = res.actual_cost
+    resp.estimated_cost = res.estimated_cost
+    db.commit()
+    db.refresh(resp)
+
+    return AnonResponseOut(
+        response_id=resp.id,
+        anonymous_label=resp.anonymous_label,
+        display_position=resp.display_position,
+        text=resp.text,
+        status=resp.status,  # type: ignore
+        error_message=resp.error_message,
     )

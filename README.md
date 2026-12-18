@@ -109,3 +109,17 @@ npm run build
 
 ## Environment variables
 See `.env.example` for full list (API keys, DB URL, model config, timeout, CORS, access key placeholder, dummy/timeout simulation flags).
+
+
+## LLM-as-a-Judge & Comparison Endpoints
+
+- **Extra Vote Choices**: `POST /api/rounds/{id}/vote` accepts `choice` (`"A"`, `"B"`, `"C"`, `"tie"`, or `"none"`) and returns the reveal, `judge_verdict`, and `agreement` (`"same"`, `"different"`, or `"unavailable"`).
+- **Judge Configuration**: Set `JUDGE_PROVIDER` (default `google`) and `JUDGE_MODEL` (default `gemini-2.0-flash`) in `.env`. When `USE_DUMMY_PROVIDERS=true`, a deterministic mock judge is used.
+- **Leaderboard & Comparison**:
+  - `GET /api/leaderboard` includes human & judge win rates, sample sizes, `tie_rounds`, and `negative_rounds`.
+  - `GET /api/leaderboard/comparison?category=` returns overall and per-category human–judge agreement rates, per-model human vs. judge win rates, and round-by-round picks.
+
+
+## OpenRouter Configuration
+
+Set `OPENROUTER_API_KEY` in `.env` (see `.env.example`). `GET /api/health/providers` checks each configured model ID against `GET https://openrouter.ai/api/v1/models` and suggests a `:free` replacement if a model is unavailable.

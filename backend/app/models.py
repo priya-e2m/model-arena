@@ -5,6 +5,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Enum,
     Float,
     ForeignKey,
     Integer,
@@ -48,6 +49,7 @@ class Round(Base):
     custom_prompt_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     category: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="running")  # running/completed/failed
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     prompt = relationship("Prompt", back_populates="rounds")
@@ -62,6 +64,7 @@ class Response(Base):
     round_id: Mapped[str] = mapped_column(String(36), ForeignKey("rounds.id"), nullable=False, index=True)
     model_key: Mapped[str] = mapped_column(String(100), nullable=False)
     provider: Mapped[str] = mapped_column(String(50), nullable=False)
+    vendor: Mapped[str | None] = mapped_column(String(100), nullable=True)
     model_id: Mapped[str] = mapped_column(String(200), nullable=False)
     display_position: Mapped[int] = mapped_column(Integer, nullable=False)  # 1-based
     anonymous_label: Mapped[str] = mapped_column(String(1), nullable=False)  # A/B/C
@@ -89,8 +92,11 @@ class Vote(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
     round_id: Mapped[str] = mapped_column(String(36), ForeignKey("rounds.id"), nullable=False, index=True)
     evaluator_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    choice: Mapped[str] = mapped_column(
+        Enum("A", "B", "C", "tie", "none", name="vote_choice", native_enum=False),
+        nullable=False,
+    )
     winning_response_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("responses.id"), nullable=True)
-    is_tie: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     round = relationship("Round", back_populates="votes")
@@ -99,7 +105,30 @@ class Vote(Base):
     __table_args__ = (
         UniqueConstraint("round_id", "evaluator_id", name="uq_round_evaluator"),
         CheckConstraint(
-            "(is_tie = true AND winning_response_id IS NULL) OR (is_tie = false AND winning_response_id IS NOT NULL)",
-            name="ck_vote_tie_consistency",
+            "(choice IN ('A', 'B', 'C') AND winning_response_id IS NOT NULL) OR "
+            "(choice IN ('tie', 'none') AND winning_response_id IS NULL)",
+            name="ck_vote_choice_consistency",
         ),
     )
+
+
+class JudgeVerdict(Base):
+    __tablename__ = "judge_verdicts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    round_id: Mapped[str] = mapped_column(String(36), ForeignKey("rounds.id"), nullable=False, unique=True, index=True)
+    judge_provider: Mapped[str] = mapped_column(String(50), nullable=False)
+    judge_model_id: Mapped[str] = mapped_column(String(150), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)  # success | failed
+    choice: Mapped[str | None] = mapped_column(String(10), nullable=True)  # A | B | C | tie | none
+    winning_response_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("responses.id"), nullable=True)
+    reasoning: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    estimated_cost: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    round = relationship("Round")
+    winning_response = relationship("Response")

@@ -14,18 +14,26 @@ class Settings(BaseSettings):
 
     provider_timeout_seconds: float = 30.0
     max_prompt_length: int = 6000
-    use_dummy_providers: bool = True
     force_timeout_model_key: str = ""
     force_error_model_key: str = ""
 
     google_api_key: str = ""
-    groq_api_key: str = ""
+    mistral_api_key: str = ""
+    openrouter_api_key: str = ""
+    openrouter_http_referer: str = "http://localhost:5173"
+    openrouter_x_title: str = "Model Arena"
+    openrouter_reasoning_json: str = '{"effort":"medium"}'
+
+    judge_provider: str = "openrouter"
+    judge_model: str = "nvidia/nemotron-3.5-lightning:free"
+    judge_timeout_seconds: float = 30.0
+    include_demo_data: bool = True
 
     access_key: str = ""
     rate_limit_per_minute: int = 60
 
     models_json: str = Field(
-        default='[{"key":"google-gemini-mock","display_name":"Gemini Flash (mock)","provider":"google","model_id":"gemini-1.5-flash","price_input_per_mtok":0.075,"price_output_per_mtok":0.30,"enabled":true},{"key":"groq-llama-mock","display_name":"Llama 3.3 70B (mock)","provider":"groq","model_id":"llama-3.3-70b-versatile","price_input_per_mtok":0.59,"price_output_per_mtok":0.79,"enabled":true},{"key":"groq-qwen-mock","display_name":"Qwen QwQ 32B (mock)","provider":"groq","model_id":"qwen-qwq-32b","price_input_per_mtok":0.29,"price_output_per_mtok":0.39,"enabled":true}]'
+        default='[{"key":"openrouter-nemotron-3-ultra","display_name":"NVIDIA Nemotron 3 Ultra","vendor":"NVIDIA","provider":"openrouter","model_id":"nvidia/nemotron-3-ultra-550b-a55b:free","price_input_per_mtok":0.0,"price_output_per_mtok":0.0,"timeout_seconds":60.0,"enabled":true},{"key":"openrouter-nemotron-nano","display_name":"NVIDIA Nemotron 3 Nano","vendor":"NVIDIA","provider":"openrouter","model_id":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","price_input_per_mtok":0.0,"price_output_per_mtok":0.0,"timeout_seconds":45.0,"enabled":true},{"key":"openrouter-liquid-lfm3","display_name":"Liquid LFM3-1.7B","vendor":"Liquid AI","provider":"openrouter","model_id":"liquid/lfm-3-1.7b:free","price_input_per_mtok":0.0,"price_output_per_mtok":0.0,"timeout_seconds":30.0,"enabled":true}]'
     )
 
     def cors_origins(self) -> list[str]:
