@@ -4,6 +4,11 @@ Internal tool to compare 3 AI model answers side-by-side on real team tasks, vot
 
 This MVP is **dummy-data ready**: by default it runs with deterministic mock providers (no API keys required) so the full flow works locally. Real Google/Groq providers are included and can be enabled via env config.
 
+## Live Deployment (Railway)
+- **Frontend**: https://frontend-production-c2d015d8.up.railway.app
+- **Backend Health**: https://model-arena-production.up.railway.app/api/health
+- **API Docs**: https://model-arena-production.up.railway.app/docs
+
 ## Stack
 - Frontend: React + TypeScript + Tailwind CSS (Vite)
 - Backend: FastAPI (async) + Pydantic + SQLAlchemy + Alembic + Pytest
