@@ -11,7 +11,7 @@ from app.config import settings
 from app.models import JudgeVerdict, Response, Round, Vote
 from app.providers.base import GenerateResult, LLMProvider
 from app.providers.openrouter import OpenRouterProvider
-from app.providers.real_providers import GoogleGeminiProvider
+from app.providers.real_providers import GoogleGeminiProvider, GroqProvider
 
 CATEGORY_GUIDELINES: dict[str, str] = {
     "coding": "Evaluate correctness, edge-case handling, code clarity, and adherence to constraints.",
@@ -81,6 +81,15 @@ def get_judge_provider() -> LLMProvider:
             model_id=model_id,
             price_input_per_mtok=0.10,
             price_output_per_mtok=0.40,
+        )
+    if provider_name == "groq":
+        return GroqProvider(
+            api_key=settings.groq_api_key,
+            model_key="judge",
+            display_name=f"Judge ({model_id})",
+            model_id=model_id,
+            price_input_per_mtok=0.15,
+            price_output_per_mtok=0.60,
         )
     raise ValueError(f"Unsupported judge provider: {provider_name}")
 
