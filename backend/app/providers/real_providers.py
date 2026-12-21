@@ -69,10 +69,11 @@ class GroqProvider(LLMProvider):
         self.price_output_per_mtok = price_output_per_mtok
 
     async def generate(self, *, prompt: str, system_prompt: str, temperature: float, max_tokens: int, timeout_s: float) -> GenerateResult:
-        if not self.api_key:
+        api_key = self.api_key.strip()
+        if not api_key:
             return GenerateResult(None, None, None, None, 0.0, None, "invalid_key", "Missing GROQ_API_KEY", self.model_id, self.provider_name)
         url = "https://api.groq.com/openai/v1/chat/completions"
-        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         payload = {
             "model": self.model_id,
             "messages": [
@@ -92,16 +93,22 @@ class GroqProvider(LLMProvider):
             if resp.status_code in (401, 403):
                 return GenerateResult(None, latency, None, None, 0.0, None, "invalid_key", f"Auth error ({resp.status_code})", self.model_id, self.provider_name)
             if resp.status_code >= 400:
-                return GenerateResult(None, latency, None, None, 0.0, None, "error", f"Provider error ({resp.status_code})", self.model_id, self.provider_name)
+                detail = ""
+                try:
+                    detail = (resp.json().get("error") or {}).get("message", "")
+                except Exception:
+                    detail = ""
+                msg = f"Provider error ({resp.status_code}): {detail}" if detail else f"Provider error ({resp.status_code})"
+                return GenerateResult(None, latency, None, None, 0.0, None, "error", msg[:300], self.model_id, self.provider_name)
             data = resp.json()
             text = None
             try:
                 text = data["choices"][0]["message"]["content"]
             except Exception:
                 text = None
-            usage = data.get("usage", {})
-            in_tok = usage.get("prompt_tokens")
-            out_tok = usage.get("completion_tokens")
+            usage = data.get("usage")
+            in_tok = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+            out_tok = usage.get("completion_tokens") if isinstance(usage, dict) else None
             est = self.estimate_cost(in_tok, out_tok)
             return GenerateResult(text, latency, in_tok, out_tok, 0.0, est, "success" if text else "error", None if text else "Empty response", self.model_id, self.provider_name)
         except httpx.TimeoutException:

@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     force_error_model_key: str = ""
 
     google_api_key: str = ""
+    groq_api_key: str = ""
     mistral_api_key: str = ""
     openrouter_api_key: str = ""
     openrouter_http_referer: str = "http://localhost:5173"

@@ -48,7 +48,7 @@ def get_configured_providers() -> list[LLMProvider]:
         elif provider_name == "google":
             providers.append(GoogleGeminiProvider(api_key=settings.google_api_key, **common))
         elif provider_name == "groq":
-            providers.append(GroqProvider(api_key=os.getenv("GROQ_API_KEY", ""), **common))
+            providers.append(GroqProvider(api_key=settings.groq_api_key or os.getenv("GROQ_API_KEY", ""), **common))
         else:
             raise ValueError(f"Unsupported provider: {provider_name}")
     return providers
