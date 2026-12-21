@@ -132,7 +132,7 @@ async def run_judge_for_round(
     shuffled_responses = list(responses)
     random.shuffle(shuffled_responses)
     judge_labels = ["A", "B", "C"][: len(shuffled_responses)]
-    ordered_pairs = list(zip(judge_labels, shuffled_responses))
+    ordered_pairs = list(zip(judge_labels, shuffled_responses, strict=True))
     label_to_response = {label: resp for label, resp in ordered_pairs}
 
     system_prompt, user_prompt = _build_judge_prompt(prompt_text, round_row.category, ordered_pairs)

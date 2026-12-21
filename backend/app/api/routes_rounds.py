@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.db import get_db
-from app.models import JudgeVerdict, Response, Round, Vote
+from app.models import JudgeVerdict, Round, Vote
 from app.providers.registry import get_configured_providers
 from app.schemas import (
     AnonResponseOut,
