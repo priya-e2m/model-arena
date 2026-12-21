@@ -21,10 +21,7 @@ class GoogleGeminiProvider(LLMProvider):
     async def generate(self, *, prompt: str, system_prompt: str, temperature: float, max_tokens: int, timeout_s: float) -> GenerateResult:
         if not self.api_key:
             return GenerateResult(None, None, None, None, 0.0, None, "invalid_key", "Missing GOOGLE_API_KEY", self.model_id, self.provider_name)
-        if self.api_key.startswith("AQ."):
-            url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{self.model_id}:generateContent?key={self.api_key}"
-        else:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_id}:generateContent?key={self.api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_id}:generateContent?key={self.api_key}"
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"parts": [{"text": prompt}]}],
