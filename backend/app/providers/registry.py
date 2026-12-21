@@ -6,7 +6,7 @@ from app.config import settings
 from app.providers.base import LLMProvider
 from app.providers.dummy import DummyProvider
 from app.providers.openrouter import OpenRouterProvider
-from app.providers.real_providers import GoogleGeminiProvider
+from app.providers.real_providers import GoogleGeminiProvider, GroqProvider
 
 
 def get_configured_providers() -> list[LLMProvider]:
@@ -47,6 +47,8 @@ def get_configured_providers() -> list[LLMProvider]:
             )
         elif provider_name == "google":
             providers.append(GoogleGeminiProvider(api_key=settings.google_api_key, **common))
+        elif provider_name == "groq":
+            providers.append(GroqProvider(api_key=os.getenv("GROQ_API_KEY", ""), **common))
         else:
             raise ValueError(f"Unsupported provider: {provider_name}")
     return providers
