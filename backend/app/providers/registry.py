@@ -4,12 +4,14 @@ import os
 
 from app.config import settings
 from app.providers.base import LLMProvider
+from app.providers.dummy import DummyProvider
 from app.providers.openrouter import OpenRouterProvider
 from app.providers.real_providers import GoogleGeminiProvider
 
 
 def get_configured_providers() -> list[LLMProvider]:
     providers: list[LLMProvider] = []
+    use_dummy = os.getenv("USE_DUMMY_PROVIDERS", "").strip().lower() in ("1", "true", "yes")
     force_timeout = settings.force_timeout_model_key.strip()
     force_error = settings.force_error_model_key.strip()
     for m in settings.model_configs():
@@ -22,6 +24,16 @@ def get_configured_providers() -> list[LLMProvider]:
             price_output_per_mtok=float(m.get("price_output_per_mtok", 0.0)),
         )
         provider_name = m["provider"].lower()
+        if use_dummy:
+            providers.append(
+                DummyProvider(
+                    provider=provider_name,
+                    force_timeout=(key == force_timeout),
+                    force_error=(key == force_error),
+                    **common,
+                )
+            )
+            continue
         if provider_name == "openrouter":
             env_name = m.get("api_key_env", "")
             resolved_key = (os.getenv(env_name) if env_name else None) or settings.openrouter_api_key
