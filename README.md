@@ -92,20 +92,23 @@ npm run build
 4. **Timeout handling:** set `FORCE_TIMEOUT_MODEL_KEY=groq-llama-mock` in `.env`, restart backend, run a round -> one answer shows timeout/error but others render and round is votable; if all fail, UI shows error + retry.
 
 ## Deployment notes
-### Frontend (Vercel)
-- Project root: `frontend/`
-- Build command: `npm run build`
-- Output: `dist`
-- Env: `VITE_API_BASE_URL=https://<your-backend>/api`
-- `frontend/vercel.json` includes SPA rewrite.
+### Frontend (Railway or Vercel)
+- **Railway**:
+  - Root directory: `frontend` (uses `frontend/Dockerfile` + Nginx on port `80`).
+  - Set **Target Port** to `80` under **Settings → Networking**.
+  - Set `VITE_API_BASE_URL=https://<your-backend>.up.railway.app/api` **before** building (must include `https://` and `/api`).
+- **Vercel**:
+  - Project root: `frontend/`
+  - Build command: `npm run build`, Output: `dist`
+  - Env: `VITE_API_BASE_URL=https://<your-backend>/api`
+  - `frontend/vercel.json` includes SPA rewrite.
 
 ### Backend + DB (Railway)
-- Deploy `backend/` using `backend/Dockerfile`.
-- `backend/railway.json` is included with build/deploy config and health check.
-- Provision Railway PostgreSQL and set `DATABASE_URL`.
-- Set env vars from `.env.example` (`USE_DUMMY_PROVIDERS`, model config, CORS origins, timeout).
-- Start command runs migrations + seed then uvicorn (see Dockerfile).
-- Set `ALLOWED_ORIGINS` to your Vercel frontend URL.
+- Root directory: `backend` (uses `backend/Dockerfile` and `backend/railway.json`, Target Port `8000`).
+- Provision Railway PostgreSQL and set `DATABASE_URL=${{Postgres.DATABASE_URL}}`.
+- Set `ALLOWED_ORIGINS=https://<your-frontend-domain>` (must include `https://`, no trailing slash).
+- Set `USE_DUMMY_PROVIDERS=true` for mock mode, or `false` with `GOOGLE_API_KEY` / `OPENROUTER_API_KEY` and `MODELS_JSON`.
+- Start command runs `alembic upgrade head`, `python -m app.seed.seed`, and `uvicorn`.
 
 ## Environment variables
 See `.env.example` for full list (API keys, DB URL, model config, timeout, CORS, access key placeholder, dummy/timeout simulation flags).
