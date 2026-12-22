@@ -47,7 +47,7 @@ export function getInMemoryToken(): string | null {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
 
-function resolveApiUrl(input: RequestInfo | URL): RequestInfo | URL {
+export function resolveApiUrl(input: RequestInfo | URL): RequestInfo | URL {
   if (typeof input === 'string' && input.startsWith('/api')) {
     return `${API_BASE}${input.slice(4)}`;
   }
