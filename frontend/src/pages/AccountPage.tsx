@@ -4,12 +4,13 @@ import {
   AlertCircle,
   Check,
   ChevronRight,
-  LoaderCircle,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch, parseErrorMessage } from '../lib/api';
 import type { UserRound, UserStats } from '../lib/api';
+import { useDelayedLoading } from '../hooks/useDelayedLoading';
+import { Skeleton, SkeletonRegion } from '../components/Skeleton';
 
 const formatDate = (date: string | null) => {
   if (!date) return '—';
@@ -40,10 +41,12 @@ export function AccountPage() {
   // Stats & rounds state
   const [stats, setStats] = useState<UserStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  const showStatsSkeleton = useDelayedLoading(statsLoading);
   const [statsError, setStatsError] = useState('');
 
   const [rounds, setRounds] = useState<UserRound[]>([]);
   const [roundsLoading, setRoundsLoading] = useState(true);
+  const showRoundsSkeleton = useDelayedLoading(roundsLoading);
   const [roundsError, setRoundsError] = useState('');
   const [selectedRound, setSelectedRound] = useState<UserRound | null>(null);
 
@@ -167,17 +170,21 @@ export function AccountPage() {
       {/* Personal Stats Cards */}
       <div className="account-section">
         <h2 className="section-title">Personal stats</h2>
-        {statsLoading ? (
-          <div className="account-loading">
-            <LoaderCircle size={16} className="spin" />
-            <span>Loading stats...</span>
-          </div>
-        ) : statsError ? (
+        {statsError ? (
           <div className="auth-alert" role="alert">
             <AlertCircle size={16} />
             <span>{statsError}</span>
           </div>
-        ) : (
+        ) : showStatsSkeleton ? (
+          <SkeletonRegion label="Loading personal stats" className="stats-grid">
+            {[0, 1, 2, 3].map((i) => (
+              <div className="stat-card" key={i}>
+                <Skeleton width="55%" height={11} />
+                <Skeleton width="40%" height={26} style={{ marginTop: 8 }} />
+              </div>
+            ))}
+          </SkeletonRegion>
+        ) : statsLoading ? null : (
           <>
             <div className="stats-grid">
               <div className="stat-card">
@@ -323,17 +330,25 @@ export function AccountPage() {
       {/* Past Rounds */}
       <div className="account-section">
         <h2 className="section-title">Past rounds</h2>
-        {roundsLoading ? (
-          <div className="account-loading">
-            <LoaderCircle size={16} className="spin" />
-            <span>Loading past rounds...</span>
-          </div>
-        ) : roundsError ? (
+        {roundsError ? (
           <div className="auth-alert" role="alert">
             <AlertCircle size={16} />
             <span>{roundsError}</span>
           </div>
-        ) : rounds.length === 0 ? (
+        ) : showRoundsSkeleton ? (
+          <SkeletonRegion label="Loading past rounds" className="rounds-list">
+            {[0, 1, 2].map((i) => (
+              <div className="round-item" key={i}>
+                <div className="round-item-header">
+                  <Skeleton width={80} height={20} radius={999} />
+                  <Skeleton width={90} height={12} />
+                </div>
+                <Skeleton width="88%" height={14} style={{ marginTop: 10 }} />
+                <Skeleton width="52%" height={12} style={{ marginTop: 8 }} />
+              </div>
+            ))}
+          </SkeletonRegion>
+        ) : roundsLoading ? null : rounds.length === 0 ? (
           <div className="account-empty">No evaluation rounds recorded yet.</div>
         ) : (
           <div className="rounds-list">
