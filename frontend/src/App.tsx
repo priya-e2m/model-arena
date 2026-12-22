@@ -5,11 +5,13 @@ import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import {
   Activity, AlertCircle, ArrowDownRight, ArrowRight, BarChart3, Check, ChevronDown,
-  ChevronRight, CircleHelp, Clock3, Code2, Copy, FlaskConical,
+  ChevronRight, CircleHelp, Clock3, Code2, Copy, DollarSign, FlaskConical,
   History as HistoryIcon, Info, LoaderCircle, LogOut, Moon, Play, RotateCcw,
   Scale, Settings2, Sun, Monitor, Trophy, User as UserIcon, X,
 } from 'lucide-react';
 import { AUTH_ENABLED } from './config/auth';
+import { COST_SIMULATOR_ENABLED } from './config/costSimulator';
+import { CostSimulatorPanel } from './pages/CostSimulatorPanel';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/LoginPage';
@@ -452,7 +454,7 @@ function Arena({ onRunStarted }: { onRunStarted: () => void }) {
   </>;
 }
 
-type LeaderboardTab = 'human' | 'judge' | 'comparison';
+type LeaderboardTab = 'human' | 'judge' | 'comparison' | 'cost';
 function Leaderboard({ onOpenRound }: { onOpenRound: (round: RoundRecord) => void }) {
   const [tab, setTab] = useState<LeaderboardTab>('human');
   const [category, setCategory] = useState<Category | 'All'>('All');
@@ -477,7 +479,13 @@ function Leaderboard({ onOpenRound }: { onOpenRound: (round: RoundRecord) => voi
   return <>
     <PageHeading eyebrow="PERFORMANCE OVERVIEW" title="Leaderboard" description="See how human evaluations and the judge compare over time." right={<div className="sample-badge"><span className="live-dot" /> {stats?.count ?? '—'} rounds</div>} />
     <div className="filters-bar"><div className="filter-select"><Settings2 size={15} /><select aria-label="Filter by category" value={category} onChange={(e) => setCategory(e.target.value as Category | 'All')}><option>All</option>{categories.map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={13} /></div><div className="filter-date"><span>Date range</span><input type="date" aria-label="From date" value={from} onChange={(e) => setFrom(e.target.value)} /><span className="date-dash">—</span><input type="date" aria-label="To date" value={to} onChange={(e) => setTo(e.target.value)} /></div></div>
-    <div className="leaderboard-tabs" role="tablist" aria-label="Leaderboard view">{[{ id: 'human', label: 'Human votes', icon: <Trophy size={14} /> }, { id: 'judge', label: 'LLM judge', icon: <Scale size={14} /> }, { id: 'comparison', label: 'Human vs Judge', icon: <Activity size={14} /> }].map((item) => <button key={item.id} role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id as LeaderboardTab)}>{item.icon}{item.label}</button>)}</div>
+    <div className="leaderboard-tabs" role="tablist" aria-label="Leaderboard view">{[
+      { id: 'human', label: 'Human votes', icon: <Trophy size={14} /> },
+      { id: 'judge', label: 'LLM judge', icon: <Scale size={14} /> },
+      { id: 'comparison', label: 'Human vs Judge', icon: <Activity size={14} /> },
+      ...(COST_SIMULATOR_ENABLED ? [{ id: 'cost', label: 'Cost', icon: <DollarSign size={14} /> }] : []),
+    ].map((item) => <button key={item.id} role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id as LeaderboardTab)}>{item.icon}{item.label}</button>)}</div>
+    {tab === 'cost' && COST_SIMULATOR_ENABLED ? <CostSimulatorPanel /> : <>
     {loading && <div className="loading-state"><LoaderCircle className="spin" size={20} /> Loading leaderboard…</div>}
     {error && !loading && <div className="alert error-alert"><AlertCircle size={17} /><p>{error}</p><button className="text-button" onClick={() => setReload((value) => value + 1)}>Retry</button></div>}
     {!loading && !error && tab !== 'comparison' && <div className="panel leaderboard-panel"><div className="table-heading"><div><div className="section-kicker">{tab === 'human' ? 'HUMAN VOTES' : 'AUTOMATED JUDGE'}</div><h2>Model performance</h2></div><span className="table-count">{stats?.count ?? 0} evaluated rounds</span></div>{(tableStats?.length ?? 0) === 0 ? <div className="empty-table">No evaluations match these filters.</div> : <div className="table-scroll"><table><thead><tr><th>RANK</th><th>MODEL</th><th>WIN RATE <span className="th-sub">· EVALUATIONS</span></th><th>AVG. LATENCY</th><th>AVG. COST</th><th>SUCCESS</th></tr></thead><tbody>{tableStats?.map((row) => <tr key={row.model}><td><span className={`rank ${row.rank === 1 ? 'rank-first' : ''}`}>{String(row.rank).padStart(2, '0')}</span></td><td><div className="model-cell"><span className={`model-dot dot-${row.rank}`} /><span><b>{row.model}</b><small>{row.model.includes('Gemini') ? 'Google' : row.model.includes('GPT') ? 'OpenAI' : 'Alibaba'}</small></span></div></td><td><div className="win-cell"><div className="mini-bar"><span style={{ width: `${row.win_rate}%` }} /></div><b>{row.win_rate}%</b><small>({row.evaluations})</small>{row.evaluations < 10 && <span className="sample-warning" title="Low sample size: fewer than 10 evaluations"><Info size={13} /></span>}</div></td><td>{duration(row.avg_latency)}</td><td>${row.avg_cost.toFixed(4)}</td><td><span className="success-rate"><i />{row.success_rate}%</span></td></tr>)}</tbody></table></div>}<div className="chart-foot"><span>WIN RATE DISTRIBUTION</span>{(tableStats ?? []).map((row) => <div className="chart-row" key={row.model}><span>{row.model}</span><div className="horizontal-track"><span style={{ width: `${row.win_rate}%` }} /></div><b>{row.win_rate}%</b></div>)}</div></div>}
@@ -488,6 +496,7 @@ function Leaderboard({ onOpenRound }: { onOpenRound: (round: RoundRecord) => voi
       <section className="panel rounds-panel"><div className="table-heading"><div><div className="section-kicker">ROUND-LEVEL AGREEMENT</div><h2>Comparison history</h2></div><div className="round-filters"><select aria-label="Filter rounds by outcome" value={roundFilter} onChange={(e) => setRoundFilter(e.target.value as typeof roundFilter)}><option value="all">All outcomes</option><option value="same">Same</option><option value="different">Different</option></select><select aria-label="Filter rounds by category" value={roundCategory} onChange={(e) => setRoundCategory(e.target.value as Category | 'All')}><option>All</option>{categories.map((item) => <option key={item}>{item}</option>)}</select></div></div><RoundTable rounds={rows} onOpen={onOpenRound} /></section>
       <div className="ground-truth-note"><Info size={15} /><span><b>Human votes are the ground truth.</b> The judge is an automated check, not a replacement.</span></div>
     </div>}
+    </>}
   </>;
 }
 
