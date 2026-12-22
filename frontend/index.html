@@ -6,6 +6,17 @@
     <meta name="theme-color" content="#f8f8f7" />
     <meta name="description" content="A private workbench for comparing AI model answers through blind voting." />
     <title>Model Arena · Internal</title>
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('theme') || 'system';
+          var isDark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

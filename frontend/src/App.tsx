@@ -7,7 +7,7 @@ import {
   Activity, AlertCircle, ArrowDownRight, ArrowRight, BarChart3, Check, ChevronDown,
   ChevronRight, CircleHelp, Clock3, Code2, Copy, FlaskConical,
   History as HistoryIcon, Info, LoaderCircle, LogOut, Moon, MoreHorizontal, Play, RotateCcw,
-  Scale, Settings2, Sun, Trophy, User as UserIcon, X,
+  Scale, Settings2, Sun, Monitor, Trophy, User as UserIcon, X,
 } from 'lucide-react';
 import { AUTH_ENABLED } from './config/auth';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -73,7 +73,10 @@ function AppShell() {
   const [route, setRoute] = useState(window.location.pathname);
   const [intendedPath, setIntendedPath] = useState('/');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [dark, setDark] = useState(() => localStorage.getItem('arena-theme') === 'dark');
+  const [themePref, setThemePref] = useState<'light' | 'dark' | 'system'>(() => {
+    const saved = localStorage.getItem('theme');
+    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
+  });
   const [devOpen, setDevOpen] = useState(false);
   const [simulated, setSimulated] = useState(false);
   const [drawer, setDrawer] = useState<RoundRecord | null>(null);
@@ -84,9 +87,23 @@ function AppShell() {
     return () => window.removeEventListener('popstate', pop);
   }, []);
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    localStorage.setItem('arena-theme', dark ? 'dark' : 'light');
-  }, [dark]);
+    localStorage.setItem('theme', themePref);
+    const applyTheme = () => {
+      const isDark =
+        themePref === 'dark' ||
+        (themePref === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+    };
+    applyTheme();
+    if (themePref !== 'system' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', applyTheme);
+    return () => mq.removeEventListener('change', applyTheme);
+  }, [themePref]);
+
+  const cycleTheme = () => {
+    setThemePref((prev) => (prev === 'light' ? 'dark' : prev === 'dark' ? 'system' : 'light'));
+  };
 
   const navigate = (path: string) => {
     window.history.pushState({}, '', path);
@@ -150,7 +167,14 @@ function AppShell() {
           <button className="icon-button" aria-label="Developer options" aria-expanded={devOpen} onClick={() => setDevOpen(!devOpen)}><MoreHorizontal size={19} /></button>
           {devOpen && <div className="dev-menu"><div className="menu-title">Developer tools</div><button onClick={() => { armProviderTimeout(); setSimulated(true); setDevOpen(false); }}><Activity size={15} /> Simulate provider timeout</button><p>{simulated ? 'Armed for the next run.' : 'Test a partial provider failure.'}</p></div>}
         </div>
-        <button className="icon-button" aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`} onClick={() => setDark(!dark)}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
+        <button
+          className="icon-button"
+          aria-label={`Theme: ${themePref}. Click to switch theme`}
+          title={`Theme: ${themePref}`}
+          onClick={cycleTheme}
+        >
+          {themePref === 'light' ? <Sun size={17} /> : themePref === 'dark' ? <Moon size={17} /> : <Monitor size={17} />}
+        </button>
         {AUTH_ENABLED ? (
           authLoading ? null : user ? (
             <div className="user-menu-wrap">
