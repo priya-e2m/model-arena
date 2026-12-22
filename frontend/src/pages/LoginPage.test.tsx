@@ -10,6 +10,8 @@ describe('LoginPage', () => {
       user: null,
       accessToken: null,
       isLoading: false,
+      authNotice: null,
+      setAuthNotice: vi.fn(),
       login: vi.fn(),
       register: vi.fn(),
       logout: vi.fn(),

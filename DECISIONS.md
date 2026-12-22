@@ -61,3 +61,9 @@ Elo ratings, streaming, AI-as-judge, multi-turn chat, fine-tuning, RAG, MCP, PDF
 - **Short-lived JWT access token + rotating httpOnly refresh cookie**: Access tokens (HS256, 20m default) are kept in memory on the frontend (`AuthContext`) rather than `localStorage` to mitigate XSS token theft. Refresh tokens are stored hashed (SHA-256) in `refresh_tokens` and delivered via `httpOnly`, `SameSite=Lax` (`Secure` when `COOKIE_SECURE=true`) cookies, rotating on every `/api/auth/refresh` call.
 - **Feature-flagged rollout (`AUTH_ENABLED` / `VITE_AUTH_ENABLED`, default `false`)**: Keeps `main` behavior 100% intact for anonymous evaluators, CI, and existing demos while allowing opt-in per-user authentication.
 - **Additive, reversible Alembic migration (`0006_jwt_auth`)**: Creates `users` and `refresh_tokens` and adds nullable `user_id` foreign keys to `rounds` and `votes` so existing anonymous rows remain valid and `downgrade()` cleanly reverses the schema.
+
+## App-Level Rate Limiting & Login Gate
+
+- **App-level vs. Provider-level rate limits**: `app_rate_limit` protects Model Arena endpoints from abuse (brute-force login/register, excessive round runs/votes) and surfaces `X-RateLimit-*` + `Retry-After` headers to the UI. It is completely separate from `provider_rate_limit` (OpenRouter/Gemini backoff and circuit breakers).
+- **Fail-open Redis / In-memory store**: Defaults to an in-memory sliding window for single-instance deployments; `REDIS_URL` enables shared multi-instance counters and fails open with a logged warning if unreachable so Redis outages never take down the app.
+- **Login gate & `next` validation**: When `AUTH_ENABLED=true`, `/` shows a dedicated login gate instead of the prompt form, and `sanitizeNextPath` restricts post-login redirects to same-site relative paths.

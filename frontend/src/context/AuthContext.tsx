@@ -9,11 +9,14 @@ import {
   setOnUnauthorized,
 } from '../lib/api';
 import type { AuthResponse, User } from '../lib/api';
+import { parseRateLimitError, sanitizeNextPath } from '../lib/rateLimit';
 
 export interface AuthContextValue {
   user: User | null;
   accessToken: string | null;
   isLoading: boolean;
+  authNotice: string | null;
+  setAuthNotice: (notice: string | null) => void;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, displayName: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -25,7 +28,10 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function navigateToLogin(): void {
   if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-    window.history.pushState({}, '', '/login');
+    const current = `${window.location.pathname}${window.location.search}`;
+    const safeNext = sanitizeNextPath(current, '/');
+    const target = `/login?next=${encodeURIComponent(safeNext)}`;
+    window.history.pushState({}, '', target);
     window.dispatchEvent(new PopStateEvent('popstate'));
   }
 }
@@ -34,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(AUTH_ENABLED);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   const clearAuth = useCallback(() => {
     setInMemoryToken(null);
@@ -83,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setOnUnauthorized(() => {
       clearAuth();
+      setAuthNotice('Your session expired. Please log in again.');
       navigateToLogin();
     });
     return () => setOnUnauthorized(null);
@@ -113,10 +121,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
+      if (res.status === 429) {
+        throw await parseRateLimitError(res);
+      }
       if (!res.ok) {
         throw new Error(await parseErrorMessage(res, 'Invalid email or password.'));
       }
       const data = (await res.json()) as AuthResponse;
+      setAuthNotice(null);
       applyAuth(data);
     },
     [applyAuth],
@@ -130,10 +142,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, display_name: displayName, password }),
       });
+      if (res.status === 429) {
+        throw await parseRateLimitError(res);
+      }
       if (!res.ok) {
         throw new Error(await parseErrorMessage(res, 'Registration failed.'));
       }
       const data = (await res.json()) as AuthResponse;
+      setAuthNotice(null);
       applyAuth(data);
     },
     [applyAuth],
@@ -171,6 +187,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         accessToken,
         isLoading,
+        authNotice,
+        setAuthNotice,
         login,
         register,
         logout,

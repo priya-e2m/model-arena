@@ -156,3 +156,11 @@ To enable JWT authentication:
    cd backend
    python -m app.cli create-user --email admin@example.com --password "your-secure-password" --display-name "Admin" --admin
    ```
+
+## App-Level Rate Limiting & Login Gate (Optional, Feature-Flagged)
+
+- `RATE_LIMIT_ENABLED` (default `false`): enables sliding-window app-level rate limiting (`login`: 5/min per IP & email, `register`: 3/hr per IP, `run`: 10/min per user, `vote`: 30/min per user, `global`: 120/min per IP) and account lockout (`LOCKOUT_ATTEMPTS=5`, `LOCKOUT_MINUTES=15`).
+- `REDIS_URL` (optional): use Redis for multi-instance rate limiting; if unset, an in-memory per-process store is used. Fails open with a warning if Redis is unreachable.
+- `TRUSTED_PROXY_COUNT` (default `0`): number of trusted reverse proxies before reading `X-Forwarded-For`.
+- `PUBLIC_LEADERBOARD` (default `true`): set to `false` to require login for `/api/leaderboard*` when `AUTH_ENABLED=true`.
+- `MAX_REQUEST_BYTES` (default `1048576`) & `MAX_PROMPT_CHARS` (default `4000`): request/prompt size limits.

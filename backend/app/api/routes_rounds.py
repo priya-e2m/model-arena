@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -18,6 +18,13 @@ from app.schemas import (
     VoteCreate,
     VoteResultOut,
 )
+from app.services.app_rate_limit import (
+    AuthRequiredError,
+    apply_rate_limit_headers,
+    check_round_rate_limit,
+    check_vote_rate_limit,
+    get_client_ip,
+)
 from app.services.arena_runner import SYSTEM_PROMPT, run_round
 from app.services.auth import get_optional_user
 from app.services.judge import compute_agreement, run_judge_for_round
@@ -27,11 +34,7 @@ router = APIRouter(tags=["rounds"])
 
 def _require_user_if_enabled(user: User | None = Depends(get_optional_user)) -> User | None:
     if settings.auth_enabled and user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise AuthRequiredError()
     return user
 
 
@@ -57,9 +60,21 @@ def _guidelines_for_round(round_row: Round) -> str:
 @router.post("/rounds", response_model=RoundCreatedOut)
 async def create_round(
     payload: RoundCreate,
+    request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User | None = Depends(_require_user_if_enabled),
 ):
+    if payload.custom_prompt_text and len(payload.custom_prompt_text) > settings.max_prompt_chars:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Prompt exceeds maximum length of {settings.max_prompt_chars} characters.",
+        )
+    if settings.rate_limit_enabled:
+        ip = get_client_ip(request)
+        identifier = f"user:{current_user.id}" if current_user else f"ip:{ip}"
+        rl = check_round_rate_limit(identifier, ip)
+        apply_rate_limit_headers(response, rl)
     try:
         round_row = await run_round(
             db,
@@ -219,9 +234,16 @@ def get_round(
 async def vote_round(
     round_id: str,
     payload: VoteCreate,
+    request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User | None = Depends(_require_user_if_enabled),
 ):
+    if settings.rate_limit_enabled:
+        ip = get_client_ip(request)
+        identifier = f"user:{current_user.id}" if current_user else f"ip:{ip}"
+        rl = check_vote_rate_limit(identifier, ip)
+        apply_rate_limit_headers(response, rl)
     round_row = db.execute(
         select(Round).options(joinedload(Round.prompt), joinedload(Round.responses), joinedload(Round.votes)).where(Round.id == round_id)
     ).unique().scalar_one_or_none()

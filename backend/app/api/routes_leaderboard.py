@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
 from app.db import get_db
-from app.models import JudgeVerdict, Response, Round, Vote
+from app.models import JudgeVerdict, Response, Round, User, Vote
 from app.providers.registry import get_provider_catalog
 from app.schemas import (
     CategoryAgreementOut,
@@ -17,9 +17,17 @@ from app.schemas import (
     LeaderboardRowOut,
     RevealedResponseOut,
 )
+from app.services.app_rate_limit import AuthRequiredError
+from app.services.auth import get_optional_user
 from app.services.judge import compute_agreement
 
 router = APIRouter(tags=["leaderboard"])
+
+
+def _require_leaderboard_access(user: User | None = Depends(get_optional_user)) -> User | None:
+    if settings.auth_enabled and not settings.public_leaderboard and user is None:
+        raise AuthRequiredError()
+    return user
 
 
 @router.get("/leaderboard", response_model=LeaderboardOut)
@@ -27,6 +35,7 @@ def get_leaderboard(
     category: str | None = Query(default=None),
     include_demo: bool = Query(default=settings.include_demo_data),
     db: Session = Depends(get_db),
+    _user: User | None = Depends(_require_leaderboard_access),
 ):
     # Main quality metrics: only complete 3-model voted rounds.
     vote_counts = (
@@ -187,7 +196,11 @@ def get_leaderboard(
 
 
 @router.get("/leaderboard/comparison", response_model=LeaderboardComparisonOut)
-def get_leaderboard_comparison(category: str | None = Query(default=None), db: Session = Depends(get_db)):
+def get_leaderboard_comparison(
+    category: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _user: User | None = Depends(_require_leaderboard_access),
+):
     stmt = select(Round).options(joinedload(Round.prompt), joinedload(Round.responses), joinedload(Round.votes))
     if category:
         stmt = stmt.where(Round.category == category)
