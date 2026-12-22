@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { AlertCircle, Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { AlertCircle, Clock, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useRateLimitCountdown } from '../hooks/useRateLimitCountdown';
+import { RateLimitError, sanitizeNextPath } from '../lib/rateLimit';
 
 interface RegisterPageProps {
-  onSuccess: () => void;
+  onSuccess: (nextPath?: string) => void;
   onNavigate: (path: string) => void;
 }
 
@@ -21,6 +23,19 @@ export function RegisterPage({ onSuccess, onNavigate }: RegisterPageProps) {
   }>({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const {
+    isLimited,
+    isLockout,
+    formattedCountdown,
+    announcement,
+    startCountdown,
+  } = useRateLimitCountdown();
+
+  const nextParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('next')
+      : null;
+  const safeNext = sanitizeNextPath(nextParam, '/');
 
   const validate = (): boolean => {
     const errors: { email?: string; displayName?: string; password?: string } = {};
@@ -57,9 +72,14 @@ export function RegisterPage({ onSuccess, onNavigate }: RegisterPageProps) {
     setSubmitting(true);
     try {
       await register(email.trim(), displayName.trim(), password);
-      onSuccess();
+      onSuccess(safeNext);
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Unable to create account.');
+      if (err instanceof RateLimitError) {
+        startCountdown(err.retryAfterSeconds);
+        setServerError('');
+      } else {
+        setServerError(err instanceof Error ? err.message : 'Unable to create account.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -138,7 +158,7 @@ export function RegisterPage({ onSuccess, onNavigate }: RegisterPageProps) {
             {fieldErrors.password && <span className="field-error">{fieldErrors.password}</span>}
           </div>
 
-          <button type="submit" className="primary-button auth-submit" disabled={submitting}>
+          <button type="submit" className="primary-button auth-submit" disabled={submitting || isLimited}>
             {submitting ? (
               <>
                 <LoaderCircle size={16} className="spin" />
@@ -149,6 +169,20 @@ export function RegisterPage({ onSuccess, onNavigate }: RegisterPageProps) {
             )}
           </button>
         </form>
+
+        {isLimited && (
+          <div className="auth-alert rate-limit-alert" role="alert">
+            <Clock size={16} />
+            <span>
+              {isLockout
+                ? `This account is temporarily locked after repeated failed attempts. Try again in ${formattedCountdown}.`
+                : `Too many registration attempts. Try again in ${formattedCountdown}.`}
+            </span>
+          </div>
+        )}
+        <div className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </div>
 
         <p className="auth-footer-link">
           Already have an account?{' '}

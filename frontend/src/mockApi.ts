@@ -1,4 +1,5 @@
-import { getInMemoryToken } from './lib/api';
+import { apiFetch as baseApiFetch } from './lib/api';
+import { parseRateLimitError } from './lib/rateLimit';
 
 export const categories = ['Ad copy', 'Summarization', 'Data extraction', 'Coding', 'Reasoning'] as const;
 export type Category = (typeof categories)[number];
@@ -69,17 +70,16 @@ function getEvaluatorId(): string {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getInMemoryToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...((init?.headers as Record<string, string>) || {}),
-  };
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await baseApiFetch(`${API_BASE}${path}`, {
     ...init,
-    credentials: 'include',
-    headers,
+    headers: {
+      'Content-Type': 'application/json',
+      ...((init?.headers as Record<string, string>) || {}),
+    },
   });
+  if (res.status === 429) {
+    throw await parseRateLimitError(res);
+  }
   if (!res.ok) {
     const text = await res.text();
     throw new Error(text || `HTTP ${res.status}`);
