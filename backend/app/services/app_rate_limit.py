@@ -335,7 +335,7 @@ def check_register_rate_limit(ip: str) -> RateLimitResult:
 
 
 def check_round_rate_limit(identifier: str, ip: str) -> RateLimitResult:
-    res = check_rate_limit(f"run:{identifier}", limit=10, window_seconds=60, scope="run")
+    res = check_rate_limit(f"run:{identifier}", limit=1, window_seconds=60, scope="run")
     if not res.allowed:
         log_security_event("rate_limit_exceeded", ip=ip, path="/api/rounds", detail="run")
         raise AppRateLimitError(res)
@@ -343,7 +343,7 @@ def check_round_rate_limit(identifier: str, ip: str) -> RateLimitResult:
 
 
 def check_vote_rate_limit(identifier: str, ip: str) -> RateLimitResult:
-    res = check_rate_limit(f"vote:{identifier}", limit=30, window_seconds=60, scope="vote")
+    res = check_rate_limit(f"vote:{identifier}", limit=3, window_seconds=60, scope="vote")
     if not res.allowed:
         log_security_event("rate_limit_exceeded", ip=ip, path="/api/rounds/vote", detail="vote")
         raise AppRateLimitError(res)
@@ -351,7 +351,7 @@ def check_vote_rate_limit(identifier: str, ip: str) -> RateLimitResult:
 
 
 def check_global_rate_limit(ip: str, path: str) -> RateLimitResult:
-    res = check_rate_limit(f"global:ip:{ip}", limit=120, window_seconds=60, scope="global")
+    res = check_rate_limit(f"global:ip:{ip}", limit=30, window_seconds=60, scope="global")
     if not res.allowed:
         log_security_event("rate_limit_exceeded", ip=ip, path=path, detail="global")
         raise AppRateLimitError(res)

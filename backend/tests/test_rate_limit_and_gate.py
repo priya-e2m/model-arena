@@ -221,14 +221,14 @@ def test_round_and_vote_rate_limits_and_window_reset(monkeypatch):
 
     with patch("app.api.routes_rounds.run_round", new_callable=AsyncMock) as mock_run:
         mock_run.side_effect = ValueError("mocked")
-        for _ in range(10):
+        for _ in range(1):
             resp = client.post("/api/rounds", json={"category": "coding", "custom_prompt_text": "hi"})
             assert resp.status_code == 400
 
         resp11 = client.post("/api/rounds", json={"category": "coding", "custom_prompt_text": "hi"})
         assert resp11.status_code == 429
         assert resp11.json()["scope"] == "run"
-        assert resp11.headers["X-RateLimit-Limit"] == "10"
+        assert resp11.headers["X-RateLimit-Limit"] == "1"
 
         # Advance time past 60s window -> resets
         fake_now[0] += 61.0
@@ -250,10 +250,10 @@ def test_global_rate_limit(monkeypatch):
     monkeypatch.setattr(settings, "rate_limit_enabled", True)
     client = TestClient(app)
 
-    for _ in range(120):
+    for _ in range(30):
         resp = client.get("/api/health")
         assert resp.status_code == 200
-        assert resp.headers["X-RateLimit-Limit"] == "120"
+        assert resp.headers["X-RateLimit-Limit"] == "30"
 
     resp121 = client.get("/api/health")
     assert resp121.status_code == 429
