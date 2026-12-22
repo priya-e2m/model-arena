@@ -232,12 +232,12 @@ function AppShell() {
               <div className="skeleton-line" />
             </div>
           ) : user ? (
-            <Arena key="arena" onRunStarted={() => setSimulated(false)} />
+            <Arena key="arena" onRunStarted={() => {}} />
           ) : (
             <ArenaLoginGate onNavigate={navigate} />
           )
         ) : (
-          <Arena key="arena" onRunStarted={() => setSimulated(false)} />
+          <Arena key="arena" onRunStarted={() => {}} />
         )
       )}
       {routeName === 'Leaderboard' && <Leaderboard onOpenRound={openHistoryRound} />}
