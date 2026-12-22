@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     refresh_token_days: int = 7
     cookie_secure: bool = False
 
+    rate_limit_enabled: bool = False
+    public_leaderboard: bool = True
+    trusted_proxy_count: int = 0
+    redis_url: str | None = None
+    lockout_attempts: int = 5
+    lockout_minutes: int = 15
+    max_request_bytes: int = 1048576
+    max_prompt_chars: int = 4000
+
     models_json: str = Field(
         default='[{"key":"openrouter-nemotron-3-ultra","display_name":"NVIDIA Nemotron 3 Ultra","vendor":"NVIDIA","provider":"openrouter","model_id":"nvidia/nemotron-3-ultra-550b-a55b:free","price_input_per_mtok":0.0,"price_output_per_mtok":0.0,"timeout_seconds":60.0,"enabled":true},{"key":"openrouter-nemotron-nano","display_name":"NVIDIA Nemotron 3 Nano","vendor":"NVIDIA","provider":"openrouter","model_id":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","price_input_per_mtok":0.0,"price_output_per_mtok":0.0,"timeout_seconds":45.0,"enabled":true},{"key":"openrouter-liquid-lfm3","display_name":"Liquid LFM3-1.7B","vendor":"Liquid AI","provider":"openrouter","model_id":"liquid/lfm-3-1.7b:free","price_input_per_mtok":0.0,"price_output_per_mtok":0.0,"timeout_seconds":30.0,"enabled":true}]'
     )

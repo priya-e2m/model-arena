@@ -1,21 +1,36 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { AlertCircle, Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { AlertCircle, Clock, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useRateLimitCountdown } from '../hooks/useRateLimitCountdown';
+import { RateLimitError, sanitizeNextPath } from '../lib/rateLimit';
 
 interface LoginPageProps {
-  onSuccess: () => void;
+  onSuccess: (nextPath?: string) => void;
   onNavigate: (path: string) => void;
 }
 
 export function LoginPage({ onSuccess, onNavigate }: LoginPageProps) {
-  const { login } = useAuth();
+  const { login, authNotice } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const {
+    isLimited,
+    isLockout,
+    formattedCountdown,
+    announcement,
+    startCountdown,
+  } = useRateLimitCountdown();
+
+  const nextParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('next')
+      : null;
+  const safeNext = sanitizeNextPath(nextParam, '/');
 
   const validate = (): boolean => {
     const errors: { email?: string; password?: string } = {};
@@ -40,9 +55,14 @@ export function LoginPage({ onSuccess, onNavigate }: LoginPageProps) {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
-      onSuccess();
+      onSuccess(safeNext);
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Unable to sign in.');
+      if (err instanceof RateLimitError) {
+        startCountdown(err.retryAfterSeconds);
+        setServerError('');
+      } else {
+        setServerError(err instanceof Error ? err.message : 'Unable to sign in.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -54,6 +74,13 @@ export function LoginPage({ onSuccess, onNavigate }: LoginPageProps) {
         <div className="eyebrow">ACCOUNT</div>
         <h1>Sign in</h1>
         <p className="auth-subtitle">Sign in to view your evaluation history and stats.</p>
+
+        {authNotice && !serverError && !isLimited && (
+          <div className="auth-notice" role="status">
+            <AlertCircle size={16} />
+            <span>{authNotice}</span>
+          </div>
+        )}
 
         {serverError && (
           <div className="auth-alert" role="alert">
@@ -104,7 +131,7 @@ export function LoginPage({ onSuccess, onNavigate }: LoginPageProps) {
             {fieldErrors.password && <span className="field-error">{fieldErrors.password}</span>}
           </div>
 
-          <button type="submit" className="primary-button auth-submit" disabled={submitting}>
+          <button type="submit" className="primary-button auth-submit" disabled={submitting || isLimited}>
             {submitting ? (
               <>
                 <LoaderCircle size={16} className="spin" />
@@ -115,6 +142,20 @@ export function LoginPage({ onSuccess, onNavigate }: LoginPageProps) {
             )}
           </button>
         </form>
+
+        {isLimited && (
+          <div className="auth-alert rate-limit-alert" role="alert">
+            <Clock size={16} />
+            <span>
+              {isLockout
+                ? `This account is temporarily locked after repeated failed attempts. Try again in ${formattedCountdown}.`
+                : `Too many login attempts. Try again in ${formattedCountdown}.`}
+            </span>
+          </div>
+        )}
+        <div className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </div>
 
         <p className="auth-footer-link">
           Don&apos;t have an account?{' '}

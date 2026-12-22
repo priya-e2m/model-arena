@@ -66,3 +66,8 @@ Elo ratings, streaming, AI-as-judge, multi-turn chat, fine-tuning, RAG, MCP, PDF
 
 - **Instrument Sans + IBM Plex Mono**: Replaced `Fraunces` and `DM Sans` with `Instrument Sans` (400/500/600) for UI, headings, KPI numbers, and ballot labels, paired with `IBM Plex Mono` (400/500) and `tabular-nums` for model IDs, latency, tokens, cost, and win rates.
 - **17px base / 13px minimum type scale**: Set `html { font-size: 100%; }` and `body` to `1.0625rem` (`17px`) with `1.55` line-height, and enforced `--text-xs: 0.8125rem` (`13px`) as the floor across all UI elements, alongside `44px` minimum click targets and `56px–64px` table rows.
+## App-Level Rate Limiting & Login Gate
+
+- **App-level vs. Provider-level rate limits**: `app_rate_limit` protects Model Arena endpoints from abuse (brute-force login/register, excessive round runs/votes) and surfaces `X-RateLimit-*` + `Retry-After` headers to the UI. It is completely separate from `provider_rate_limit` (OpenRouter/Gemini backoff and circuit breakers).
+- **Fail-open Redis / In-memory store**: Defaults to an in-memory sliding window for single-instance deployments; `REDIS_URL` enables shared multi-instance counters and fails open with a logged warning if unreachable so Redis outages never take down the app.
+- **Login gate & `next` validation**: When `AUTH_ENABLED=true`, `/` shows a dedicated login gate instead of the prompt form, and `sanitizeNextPath` restricts post-login redirects to same-site relative paths.

@@ -14,13 +14,14 @@ export function ProtectedRoute({
   currentPath,
   onRedirectToLogin,
 }: ProtectedRouteProps) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, setAuthNotice } = useAuth();
 
   useEffect(() => {
     if (!isLoading && !user) {
+      setAuthNotice?.('Please log in to continue.');
       onRedirectToLogin(currentPath);
     }
-  }, [isLoading, user, currentPath, onRedirectToLogin]);
+  }, [isLoading, user, currentPath, onRedirectToLogin, setAuthNotice]);
 
   if (isLoading) {
     return (

@@ -1,3 +1,6 @@
+import { extractRateLimitInfo } from './rateLimit';
+import type { RateLimitInfo } from './rateLimit';
+
 export interface User {
   id: string;
   email: string;
@@ -34,6 +37,23 @@ export interface UserRound {
 let inMemoryToken: string | null = null;
 let onUnauthorizedHandler: (() => void) | null = null;
 let refreshPromise: Promise<string | null> | null = null;
+const rateLimitListeners = new Set<(info: RateLimitInfo) => void>();
+
+export function subscribeRateLimitInfo(listener: (info: RateLimitInfo) => void): () => void {
+  rateLimitListeners.add(listener);
+  return () => {
+    rateLimitListeners.delete(listener);
+  };
+}
+
+export function notifyRateLimitInfo(res: Response): void {
+  const info = extractRateLimitInfo(res);
+  if (info) {
+    for (const listener of rateLimitListeners) {
+      listener(info);
+    }
+  }
+}
 
 export function setInMemoryToken(token: string | null): void {
   inMemoryToken = token;
@@ -113,6 +133,7 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
     credentials: init.credentials ?? 'include',
     headers: buildHeaders(inMemoryToken),
   });
+  notifyRateLimitInfo(response);
 
   if (response.status !== 401) {
     return response;
@@ -129,11 +150,13 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
     return response;
   }
 
-  return fetch(target, {
+  const retryResponse = await fetch(target, {
     ...init,
     credentials: init.credentials ?? 'include',
     headers: buildHeaders(newToken),
   });
+  notifyRateLimitInfo(retryResponse);
+  return retryResponse;
 }
 
 export async function parseErrorMessage(res: Response, fallback: string): Promise<string> {

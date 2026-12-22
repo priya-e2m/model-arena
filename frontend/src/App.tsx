@@ -15,6 +15,10 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { AccountPage } from './pages/AccountPage';
+import { subscribeRateLimitInfo } from './lib/api';
+import { RateLimitError, sanitizeNextPath } from './lib/rateLimit';
+import type { RateLimitInfo } from './lib/rateLimit';
+import { useRateLimitCountdown } from './hooks/useRateLimitCountdown';
 import {
   armProviderTimeout, categories, describeChoice, getComparison, getLeaderboard,
   getPrompts, getRound, getRounds, postRound, postVote, retryResponse,
@@ -113,14 +117,15 @@ function AppShell() {
   };
 
   const handleRedirectToLogin = (fromPath: string) => {
-    setIntendedPath(fromPath);
-    navigate('/login');
+    const safeFrom = sanitizeNextPath(fromPath, '/');
+    setIntendedPath(safeFrom);
+    navigate(`/login?next=${encodeURIComponent(safeFrom)}`);
   };
 
-  const handleAuthSuccess = () => {
-    const target = intendedPath && intendedPath !== '/login' ? intendedPath : '/';
+  const handleAuthSuccess = (nextPath?: string) => {
+    const target = sanitizeNextPath(nextPath ?? intendedPath, '/');
     setIntendedPath('/');
-    navigate(target);
+    navigate(target === '/login' ? '/' : target);
   };
 
   const handleLogout = async () => {
@@ -217,16 +222,40 @@ function AppShell() {
         <LoginPage onSuccess={handleAuthSuccess} onNavigate={navigate} />
       )}
       {AUTH_ENABLED && route.startsWith('/register') && (
-        <RegisterPage onSuccess={() => navigate('/')} onNavigate={navigate} />
+        <RegisterPage onSuccess={handleAuthSuccess} onNavigate={navigate} />
       )}
       {AUTH_ENABLED && route.startsWith('/me') && (
         <ProtectedRoute currentPath={route} onRedirectToLogin={handleRedirectToLogin}>
           <AccountPage />
         </ProtectedRoute>
       )}
-      {routeName === 'Arena' && <Arena key="arena" onRunStarted={() => setSimulated(false)} />}
+      {routeName === 'Arena' && (
+        AUTH_ENABLED ? (
+          authLoading ? (
+            <div className="arena-gate-skeleton" role="status" aria-live="polite" aria-label="Loading Model Arena">
+              <div className="skeleton-line short" />
+              <div className="skeleton-line medium" />
+              <div className="skeleton-line" />
+            </div>
+          ) : user ? (
+            <Arena key="arena" onRunStarted={() => setSimulated(false)} />
+          ) : (
+            <ArenaLoginGate onNavigate={navigate} />
+          )
+        ) : (
+          <Arena key="arena" onRunStarted={() => setSimulated(false)} />
+        )
+      )}
       {routeName === 'Leaderboard' && <Leaderboard onOpenRound={openHistoryRound} />}
-      {routeName === 'History' && <History onOpenRound={openHistoryRound} />}
+      {routeName === 'History' && (
+        AUTH_ENABLED ? (
+          <ProtectedRoute currentPath={route} onRedirectToLogin={handleRedirectToLogin}>
+            <History onOpenRound={openHistoryRound} />
+          </ProtectedRoute>
+        ) : (
+          <History onOpenRound={openHistoryRound} />
+        )
+      )}
     </main>
     <footer className="footer"><span>MODEL ARENA <b>·</b> INTERNAL EVALUATION</span><span>Human votes are the ground truth.</span></footer>
     {drawer && <RoundDrawer round={drawer} onClose={() => setDrawer(null)} />}
@@ -237,9 +266,66 @@ function PageHeading({ eyebrow, title, description, right }: { eyebrow: string; 
   return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div>{right && <div className="heading-action">{right}</div>}</div>;
 }
 
+export function ArenaLoginGate({ onNavigate }: { onNavigate: (path: string) => void }) {
+  return (
+    <section className="arena-gate" aria-labelledby="arena-gate-heading">
+      <div className="arena-gate-card">
+        <div className="eyebrow">BLIND MODEL EVALUATION</div>
+        <h1 id="arena-gate-heading">Sign in to use Model Arena</h1>
+        <p>Votes are tied to your account so you can track your evaluations.</p>
+        <div className="arena-gate-actions">
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => onNavigate('/login?next=/')}
+          >
+            Log in
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => onNavigate('/register?next=/')}
+          >
+            Create account
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const UNSENT_PROMPT_KEY = 'arena_unsent_prompt';
+
 function Arena({ onRunStarted }: { onRunStarted: () => void }) {
   const [category, setCategory] = useState<Category>('Ad copy');
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(() => {
+    if (AUTH_ENABLED && typeof window !== 'undefined') {
+      return window.sessionStorage.getItem(UNSENT_PROMPT_KEY) ?? '';
+    }
+    return '';
+  });
+  const [rateLimitInfo, setRateLimitInfo] = useState<RateLimitInfo | null>(null);
+  const {
+    isLimited: arenaRateLimited,
+    formattedCountdown: arenaCountdown,
+    announcement: arenaAnnouncement,
+    startCountdown: startArenaCountdown,
+  } = useRateLimitCountdown();
+
+  useEffect(() => {
+    if (!AUTH_ENABLED || typeof window === 'undefined') return;
+    if (prompt) {
+      window.sessionStorage.setItem(UNSENT_PROMPT_KEY, prompt);
+    } else {
+      window.sessionStorage.removeItem(UNSENT_PROMPT_KEY);
+    }
+  }, [prompt]);
+
+  useEffect(() => {
+    return subscribeRateLimitInfo((info) => {
+      setRateLimitInfo(info);
+    });
+  }, []);
   const [promptItems, setPromptItems] = useState<PromptItem[]>([]);
   const [loadingPrompts, setLoadingPrompts] = useState(false);
   const [promptError, setPromptError] = useState('');
@@ -268,28 +354,43 @@ function Arena({ onRunStarted }: { onRunStarted: () => void }) {
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const completed = Boolean(reveal);
   const successful = answers.filter((answer) => answer.status === 'success');
-  const canRun = prompt.trim().length > 0 && prompt.length <= 4000 && !running;
+  const canRun = prompt.trim().length > 0 && prompt.length <= 4000 && !running && !arenaRateLimited;
   const run = async () => {
     if (!canRun) return;
     onRunStarted();
     setRunning(true); setRunError(''); setAnswers([]); setReveal(null); setJudge(null); setSelectedChoice(null); setAgreement(null); setVoteError(''); setRoundId('');
     try {
       const result = await postRound({ category, prompt: prompt.trim() });
+      if (AUTH_ENABLED && typeof window !== 'undefined') {
+        window.sessionStorage.removeItem(UNSENT_PROMPT_KEY);
+      }
       setRoundId(result.round_id);
       setAnswers(result.answers);
       if (!result.answers.some((answer) => answer.status === 'success')) {
         setRunError('All providers failed or were rate-limited. See each card below.');
       }
-    } catch { setRunError('The comparison could not be completed. Please try again.'); }
+    } catch (err) {
+      if (err instanceof RateLimitError) {
+        startArenaCountdown(err.retryAfterSeconds);
+      } else {
+        setRunError('The comparison could not be completed. Please try again.');
+      }
+    }
     finally { setRunning(false); }
   };
   const confirmVote = async () => {
-    if (!roundId || !selectedChoice) return;
+    if (!roundId || !selectedChoice || arenaRateLimited) return;
     setVoting(true); setVoteError('');
     try {
       const result = await postVote(roundId, selectedChoice);
       setReveal(result.reveal); setJudge(result.judge); setAgreement(result.agreement);
-    } catch (error) { setVoteError(error instanceof Error ? error.message : 'Vote could not be saved. Try again.'); }
+    } catch (error) {
+      if (error instanceof RateLimitError) {
+        startArenaCountdown(error.retryAfterSeconds);
+      } else {
+        setVoteError(error instanceof Error ? error.message : 'Vote could not be saved. Try again.');
+      }
+    }
     finally { setVoting(false); }
   };
   const startNewRound = () => { setAnswers([]); setRoundId(''); setReveal(null); setJudge(null); setAgreement(null); setSelectedChoice(null); setRunError(''); setVoteError(''); setPrompt(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -305,7 +406,26 @@ function Arena({ onRunStarted }: { onRunStarted: () => void }) {
       <textarea id="arena-prompt" className="prompt-input" maxLength={4000} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Write a prompt to compare across models…" rows={5} />
       <div className="prompt-footer"><span>{prompt.length.toLocaleString()} / 4,000 characters</span><button className="guidelines-toggle" aria-expanded={guidelinesOpen} onClick={() => setGuidelinesOpen(!guidelinesOpen)}><CircleHelp size={14} /> Evaluation guidelines <ChevronDown size={14} className={guidelinesOpen ? 'rotate' : ''} /></button></div>
       {guidelinesOpen && <div className="guidelines"><div className="guidelines-title">{category} evaluation</div>{guidelines[category].map((item) => <span key={item}><Check size={13} />{item}</span>)}</div>}
-      <div className="run-row"><div className="run-hint"><Info size={14} /> Model identities stay hidden until after your vote.</div><button className="primary-button" onClick={run} disabled={!canRun}>{running ? <><LoaderCircle size={15} className="spin" /> Running comparison</> : <><Play size={14} fill="currentColor" /> Run comparison</>}</button></div>
+      {arenaRateLimited && (
+        <div className="arena-rate-limit-banner" role="alert">
+          <AlertCircle size={16} />
+          <span>You&apos;re running comparisons too quickly. You can run again in {arenaCountdown}</span>
+        </div>
+      )}
+      <div className="sr-only" role="status" aria-live="polite">
+        {arenaAnnouncement}
+      </div>
+      <div className="run-row">
+        <div className="run-hint"><Info size={14} /> Model identities stay hidden until after your vote.</div>
+        <div className="run-actions">
+          {rateLimitInfo && (
+            <span className={`quota-indicator ${rateLimitInfo.remaining <= 2 ? 'quota-warn' : ''}`}>
+              Runs left this minute: {rateLimitInfo.remaining}/{rateLimitInfo.limit}
+            </span>
+          )}
+          <button className="primary-button" onClick={run} disabled={!canRun}>{running ? <><LoaderCircle size={15} className="spin" /> Running comparison</> : <><Play size={14} fill="currentColor" /> Run comparison</>}</button>
+        </div>
+      </div>
     </section>
 
     {running && <section className="results-block" aria-live="polite"><div className="results-heading"><div><div className="section-kicker">03 <span>·</span> RESPONSES</div><h2>Comparing three models</h2></div><span className="progress-label"><LoaderCircle size={14} className="spin" /> Providers are responding</span></div><div className="answer-grid">{['A', 'B', 'C'].map((label) => <div className="answer-card skeleton-card" key={label}><div className="answer-card-top"><span className="answer-label">Answer {label}</span><span className="skeleton-line short" /></div><div className="skeleton-line" /><div className="skeleton-line" /><div className="skeleton-line medium" /><div className="skeleton-line" /><div className="skeleton-line short" /></div>)}</div></section>}
@@ -326,9 +446,9 @@ function Arena({ onRunStarted }: { onRunStarted: () => void }) {
       })}</div>
 
       {!completed && <div className="voting-area"><div className="vote-intro"><div><div className="section-kicker">04 <span>·</span> YOUR VOTE</div><h2>Which answer did it best?</h2></div><span className="step-note">Your vote is final after confirmation</span></div>
-        <div className="vote-options" role="radiogroup" aria-label="Choose your vote">{(['A', 'B', 'C'] as Choice[]).map((choice) => { const disabled = voting || !answers.some((answer) => answer.label === choice && answer.status === 'success'); return <button key={choice} className={`vote-button ${selectedChoice === choice ? 'vote-selected' : ''}`} role="radio" aria-checked={selectedChoice === choice} disabled={disabled} onClick={() => { setSelectedChoice(choice); setVoteError(''); }}><span className="vote-letter">{choice}</span>{choiceLabel[choice]}{selectedChoice === choice && <Check size={15} />}</button>; })}</div>
-        <div className="secondary-votes"><button disabled={voting} className={`secondary-vote ${selectedChoice === 'tie' ? 'vote-selected' : ''}`} role="radio" aria-checked={selectedChoice === 'tie'} onClick={() => { setSelectedChoice('tie'); setVoteError(''); }}><Scale size={15} /><span><b>Tie</b><small>Two or more are equally good</small></span><span title="Choose when multiple responses meet the brief equally well."><CircleHelp size={14} /></span></button><button disabled={voting} className={`secondary-vote ${selectedChoice === 'none' ? 'vote-selected' : ''}`} role="radio" aria-checked={selectedChoice === 'none'} onClick={() => { setSelectedChoice('none'); setVoteError(''); }}><ArrowDownRight size={15} /><span><b>None is good</b><small>All answers are poor</small></span><span title="Choose when no response meets a useful quality bar."><CircleHelp size={14} /></span></button></div>
-        {selectedChoice && <div className="confirm-vote"><div><span className="confirm-mark"><AlertCircle size={16} /></span><span><b>Confirm your vote: {choiceLabel[selectedChoice]}</b><small>This can’t be changed. Model identities will be revealed.</small></span></div><button className="primary-button" disabled={voting} onClick={confirmVote}>{voting ? <><LoaderCircle size={14} className="spin" /> Confirming</> : 'Confirm vote'}</button></div>}
+        <div className="vote-options" role="radiogroup" aria-label="Choose your vote">{(['A', 'B', 'C'] as Choice[]).map((choice) => { const disabled = voting || arenaRateLimited || !answers.some((answer) => answer.label === choice && answer.status === 'success'); return <button key={choice} className={`vote-button ${selectedChoice === choice ? 'vote-selected' : ''}`} role="radio" aria-checked={selectedChoice === choice} disabled={disabled} onClick={() => { setSelectedChoice(choice); setVoteError(''); }}><span className="vote-letter">{choice}</span>{choiceLabel[choice]}{selectedChoice === choice && <Check size={15} />}</button>; })}</div>
+        <div className="secondary-votes"><button disabled={voting || arenaRateLimited} className={`secondary-vote ${selectedChoice === 'tie' ? 'vote-selected' : ''}`} role="radio" aria-checked={selectedChoice === 'tie'} onClick={() => { setSelectedChoice('tie'); setVoteError(''); }}><Scale size={15} /><span><b>Tie</b><small>Two or more are equally good</small></span><span title="Choose when multiple responses meet the brief equally well."><CircleHelp size={14} /></span></button><button disabled={voting || arenaRateLimited} className={`secondary-vote ${selectedChoice === 'none' ? 'vote-selected' : ''}`} role="radio" aria-checked={selectedChoice === 'none'} onClick={() => { setSelectedChoice('none'); setVoteError(''); }}><ArrowDownRight size={15} /><span><b>None is good</b><small>All answers are poor</small></span><span title="Choose when no response meets a useful quality bar."><CircleHelp size={14} /></span></button></div>
+        {selectedChoice && <div className="confirm-vote"><div><span className="confirm-mark"><AlertCircle size={16} /></span><span><b>Confirm your vote: {choiceLabel[selectedChoice]}</b><small>This can’t be changed. Model identities will be revealed.</small></span></div><button className="primary-button" disabled={voting || arenaRateLimited} onClick={confirmVote}>{voting ? <><LoaderCircle size={14} className="spin" /> Confirming</> : 'Confirm vote'}</button></div>}
         {voteError && <div className="inline-error" role="alert">{voteError}</div>}
       </div>}
 
