@@ -11,26 +11,24 @@ export interface AuthResponse {
 }
 
 export interface UserStats {
-  totalRounds: number;
-  totalVotes: number;
-  favoriteCategory: string | null;
-  lastActiveAt: string | null;
+  rounds_played: number;
+  votes_cast: number;
+  tie_count: number;
+  none_count: number;
+  preferred_model_per_category: Record<string, string>;
+  average_judge_agreement: number | null;
 }
 
 export interface UserRound {
-  id: string;
-  prompt: string;
+  round_id: string;
   category: string;
-  pick: string | null;
-  modelReveal: string | null;
-  createdAt: string;
-  responses?: Array<{
-    label: string;
-    model: string;
-    text: string;
-    latencyMs?: number;
-    costUsd?: number;
-  }>;
+  prompt_text: string;
+  status: string;
+  created_at: string;
+  my_choice: string | null;
+  my_winning_model: string | null;
+  judge_choice: string | null;
+  agreement: string | null;
 }
 
 let inMemoryToken: string | null = null;

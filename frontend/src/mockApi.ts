@@ -342,6 +342,70 @@ export async function getRounds(): Promise<RoundRecord[]> {
   }));
 }
 
+export async function getRound(roundId: string): Promise<RoundRecord> {
+  const data = await apiFetch<{
+    round_id: string;
+    category: string;
+    prompt_text: string;
+    created_at: string;
+    choice?: Choice | null;
+    agreement?: 'same' | 'different' | 'unavailable';
+    judge_verdict?: {
+      judge_model_id: string;
+      status: string;
+      choice: Choice | null;
+      reasoning: string | null;
+      error_message: string | null;
+    } | null;
+    responses: Array<{
+      response_id: string;
+      anonymous_label: 'A' | 'B' | 'C';
+      model_key?: string;
+      provider?: string;
+      model_id?: string;
+      text: string | null;
+      status: string;
+      latency_ms?: number | null;
+      input_tokens?: number | null;
+      output_tokens?: number | null;
+      actual_cost?: number | null;
+      estimated_cost?: number | null;
+    }>;
+  }>(`/rounds/${encodeURIComponent(roundId)}?evaluator_id=${encodeURIComponent(getEvaluatorId())}`);
+
+  const jv = data.judge_verdict;
+  return {
+    round_id: data.round_id,
+    category: API_TO_CAT[data.category] || ('Reasoning' as Category),
+    prompt: data.prompt_text,
+    date: data.created_at.slice(0, 10),
+    answers: data.responses.map((r) => ({
+      anonymous_id: r.response_id,
+      label: r.anonymous_label,
+      text: r.text ?? '',
+      status: mapStatus(r.status),
+      model: r.model_id ?? r.model_key ?? 'Anonymous',
+      model_id: r.model_id ?? '',
+      provider: r.provider ?? '',
+      latency_ms: r.latency_ms ?? 0,
+      input_tokens: r.input_tokens ?? 0,
+      output_tokens: r.output_tokens ?? 0,
+      actual_cost: r.actual_cost ?? 0,
+      estimated_cost: r.estimated_cost ?? 0,
+    })),
+    human_choice: data.choice ?? null,
+    judge: jv
+      ? {
+          choice: (jv.choice ?? 'none') as Choice,
+          reasoning: jv.reasoning ?? jv.error_message ?? '',
+          model: jv.judge_model_id,
+          status: mapStatus(jv.status),
+        }
+      : { choice: 'none', reasoning: 'Judge unavailable for this round.', model: 'Judge unavailable', status: 'unavailable' },
+    agreement: data.agreement ?? 'unavailable',
+  };
+}
+
 export function describeChoice(choice: Choice | null, _round?: RoundRecord) {
   if (!choice) return 'No vote';
   if (choice === 'tie') return 'Tie';

@@ -178,24 +178,46 @@ export function AccountPage() {
             <span>{statsError}</span>
           </div>
         ) : (
-          <div className="stats-grid">
-            <div className="stat-card">
-              <span className="stat-label">Total rounds</span>
-              <strong className="stat-value">{stats?.totalRounds ?? 0}</strong>
+          <>
+            <div className="stats-grid">
+              <div className="stat-card">
+                <span className="stat-label">Rounds played</span>
+                <strong className="stat-value">{stats?.rounds_played ?? 0}</strong>
+              </div>
+              <div className="stat-card">
+                <span className="stat-label">Votes cast</span>
+                <strong className="stat-value">{stats?.votes_cast ?? 0}</strong>
+              </div>
+              <div className="stat-card">
+                <span className="stat-label">Judge agreement</span>
+                <strong className="stat-value">
+                  {stats?.average_judge_agreement != null
+                    ? `${Math.round(stats.average_judge_agreement * 100)}%`
+                    : '—'}
+                </strong>
+              </div>
+              <div className="stat-card">
+                <span className="stat-label">Ties / None</span>
+                <strong className="stat-value">
+                  {`${stats?.tie_count ?? 0} / ${stats?.none_count ?? 0}`}
+                </strong>
+              </div>
             </div>
-            <div className="stat-card">
-              <span className="stat-label">Votes cast</span>
-              <strong className="stat-value">{stats?.totalVotes ?? 0}</strong>
-            </div>
-            <div className="stat-card">
-              <span className="stat-label">Top category</span>
-              <strong className="stat-value">{stats?.favoriteCategory ?? '—'}</strong>
-            </div>
-            <div className="stat-card">
-              <span className="stat-label">Last active</span>
-              <strong className="stat-value">{formatDate(stats?.lastActiveAt ?? null)}</strong>
-            </div>
-          </div>
+            {stats?.preferred_model_per_category &&
+              Object.keys(stats.preferred_model_per_category).length > 0 && (
+                <div className="account-card" style={{ marginTop: '1rem' }}>
+                  <span className="detail-label">Preferred model by category</span>
+                  <div className="detail-meta-grid" style={{ marginTop: '0.5rem' }}>
+                    {Object.entries(stats.preferred_model_per_category).map(([cat, model]) => (
+                      <div key={cat}>
+                        <span className="detail-label">{cat}</span>
+                        <strong>{model}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+          </>
         )}
       </div>
 
@@ -317,19 +339,19 @@ export function AccountPage() {
           <div className="rounds-list">
             {rounds.map((round) => (
               <button
-                key={round.id}
+                key={round.round_id}
                 type="button"
                 className="round-row"
                 onClick={() => setSelectedRound(round)}
               >
                 <div className="round-row-main">
                   <span className="round-category">{round.category}</span>
-                  <span className="round-prompt">{round.prompt}</span>
+                  <span className="round-prompt">{round.prompt_text}</span>
                 </div>
                 <div className="round-row-meta">
-                  <span>Pick: {round.pick ?? '—'}</span>
-                  <span>Model: {round.modelReveal ?? '—'}</span>
-                  <span>{formatDate(round.createdAt)}</span>
+                  <span>Pick: {round.my_choice ?? '—'}</span>
+                  <span>Model: {round.my_winning_model ?? '—'}</span>
+                  <span>{formatDate(round.created_at)}</span>
                   <ChevronRight size={16} />
                 </div>
               </button>
@@ -365,36 +387,34 @@ export function AccountPage() {
             <div className="drawer-body">
               <div className="detail-block">
                 <span className="detail-label">Prompt</span>
-                <p>{selectedRound.prompt}</p>
+                <p>{selectedRound.prompt_text}</p>
               </div>
               <div className="detail-meta-grid">
                 <div>
-                  <span className="detail-label">Your pick</span>
-                  <strong>{selectedRound.pick ?? '—'}</strong>
+                  <span className="detail-label">Status</span>
+                  <strong>{selectedRound.status}</strong>
                 </div>
                 <div>
-                  <span className="detail-label">Model reveal</span>
-                  <strong>{selectedRound.modelReveal ?? '—'}</strong>
+                  <span className="detail-label">Your pick</span>
+                  <strong>{selectedRound.my_choice ?? '—'}</strong>
+                </div>
+                <div>
+                  <span className="detail-label">Winning model</span>
+                  <strong>{selectedRound.my_winning_model ?? '—'}</strong>
+                </div>
+                <div>
+                  <span className="detail-label">Judge choice</span>
+                  <strong>{selectedRound.judge_choice ?? '—'}</strong>
+                </div>
+                <div>
+                  <span className="detail-label">Agreement</span>
+                  <strong>{selectedRound.agreement ?? '—'}</strong>
                 </div>
                 <div>
                   <span className="detail-label">Date</span>
-                  <strong>{formatDate(selectedRound.createdAt)}</strong>
+                  <strong>{formatDate(selectedRound.created_at)}</strong>
                 </div>
               </div>
-              {selectedRound.responses && selectedRound.responses.length > 0 && (
-                <div className="detail-responses">
-                  <span className="detail-label">Responses</span>
-                  {selectedRound.responses.map((resp) => (
-                    <div key={resp.label} className="detail-response-card">
-                      <div className="detail-response-head">
-                        <strong>Answer {resp.label}</strong>
-                        <span>{resp.model}</span>
-                      </div>
-                      <p>{resp.text}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         </div>

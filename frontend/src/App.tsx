@@ -17,7 +17,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { AccountPage } from './pages/AccountPage';
 import {
   armProviderTimeout, categories, describeChoice, getComparison, getLeaderboard,
-  getPrompts, getRounds, postRound, postVote, retryResponse,
+  getPrompts, getRound, getRounds, postRound, postVote, retryResponse,
 } from './mockApi';
 import type {
   BlindAnswer, Category, Choice, Judge, ModelStats, PromptItem, RevealedAnswer, RoundRecord,
@@ -114,7 +114,18 @@ function AppShell() {
     }
   };
 
-  const openHistoryRound = (round: RoundRecord) => setDrawer(round);
+  const openHistoryRound = (round: RoundRecord) => {
+    setDrawer(round);
+    if (round.answers.length === 0) {
+      getRound(round.round_id)
+        .then((full) => {
+          setDrawer((curr) => (curr?.round_id === round.round_id ? full : curr));
+        })
+        .catch(() => {
+          // Keep summary round if detail fetch fails
+        });
+    }
+  };
   const isAuthRoute = AUTH_ENABLED && (route.startsWith('/login') || route.startsWith('/register') || route.startsWith('/me'));
   const routeName = isAuthRoute
     ? ''
