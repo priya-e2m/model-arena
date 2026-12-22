@@ -1,0 +1,137 @@
+export interface User {
+  id: string;
+  email: string;
+  displayName: string;
+  createdAt?: string;
+}
+
+export interface AuthResponse {
+  user: User;
+  accessToken: string;
+}
+
+export interface UserStats {
+  totalRounds: number;
+  totalVotes: number;
+  favoriteCategory: string | null;
+  lastActiveAt: string | null;
+}
+
+export interface UserRound {
+  id: string;
+  prompt: string;
+  category: string;
+  pick: string | null;
+  modelReveal: string | null;
+  createdAt: string;
+  responses?: Array<{
+    label: string;
+    model: string;
+    text: string;
+    latencyMs?: number;
+    costUsd?: number;
+  }>;
+}
+
+let inMemoryToken: string | null = null;
+let onUnauthorizedHandler: (() => void) | null = null;
+let refreshPromise: Promise<string | null> | null = null;
+
+export function setInMemoryToken(token: string | null): void {
+  inMemoryToken = token;
+}
+
+export function getInMemoryToken(): string | null {
+  return inMemoryToken;
+}
+
+export function setOnUnauthorized(handler: (() => void) | null): void {
+  onUnauthorizedHandler = handler;
+}
+
+async function performRefresh(): Promise<string | null> {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!res.ok) {
+        setInMemoryToken(null);
+        return null;
+      }
+      const data = (await res.json()) as { accessToken?: string };
+      if (!data.accessToken) {
+        setInMemoryToken(null);
+        return null;
+      }
+      setInMemoryToken(data.accessToken);
+      return data.accessToken;
+    } catch {
+      setInMemoryToken(null);
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+/**
+ * Fetch wrapper that attaches the in-memory Bearer token and handles 401
+ * by attempting a single token refresh before redirecting to /login.
+ */
+export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const buildHeaders = (token: string | null): Headers => {
+    const headers = new Headers(init.headers);
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+    if (!headers.has('Content-Type') && init.body && typeof init.body === 'string') {
+      headers.set('Content-Type', 'application/json');
+    }
+    return headers;
+  };
+
+  const response = await fetch(input, {
+    ...init,
+    credentials: init.credentials ?? 'include',
+    headers: buildHeaders(inMemoryToken),
+  });
+
+  if (response.status !== 401) {
+    return response;
+  }
+
+  const newToken = await performRefresh();
+  if (!newToken) {
+    if (onUnauthorizedHandler) {
+      onUnauthorizedHandler();
+    } else if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+    return response;
+  }
+
+  return fetch(input, {
+    ...init,
+    credentials: init.credentials ?? 'include',
+    headers: buildHeaders(newToken),
+  });
+}
+
+export async function parseErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await res.json()) as { error?: string; message?: string };
+    return data.error || data.message || fallback;
+  } catch {
+    return fallback;
+  }
+}

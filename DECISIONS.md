@@ -55,3 +55,9 @@ Elo ratings, streaming, AI-as-judge, multi-turn chat, fine-tuning, RAG, MCP, PDF
   - `liquid/lfm-3-1.7b:free` (Vendor: Liquid AI, 30s timeout)
 - **Provider vs Vendor**: `provider` records the API route (`openrouter`), while `vendor` records the model maker (`NVIDIA`, `Ant Group (inclusionAI)`, `Liquid AI`).
 - **Free-Tier Caveats**: Actual cost is `$0`; reasoning (`<think>` blocks / `reasoning` field) is stripped before display, and reasoning tokens are added to `output_tokens` when reported.
+
+## JWT Authentication & Per-User Data
+
+- **Short-lived JWT access token + rotating httpOnly refresh cookie**: Access tokens (HS256, 20m default) are kept in memory on the frontend (`AuthContext`) rather than `localStorage` to mitigate XSS token theft. Refresh tokens are stored hashed (SHA-256) in `refresh_tokens` and delivered via `httpOnly`, `SameSite=Lax` (`Secure` when `COOKIE_SECURE=true`) cookies, rotating on every `/api/auth/refresh` call.
+- **Feature-flagged rollout (`AUTH_ENABLED` / `VITE_AUTH_ENABLED`, default `false`)**: Keeps `main` behavior 100% intact for anonymous evaluators, CI, and existing demos while allowing opt-in per-user authentication.
+- **Additive, reversible Alembic migration (`0006_jwt_auth`)**: Creates `users` and `refresh_tokens` and adds nullable `user_id` foreign keys to `rounds` and `votes` so existing anonymous rows remain valid and `downgrade()` cleanly reverses the schema.

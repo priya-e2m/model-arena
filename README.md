@@ -131,3 +131,28 @@ See `.env.example` for full list (API keys, DB URL, model config, timeout, CORS,
 ## OpenRouter Configuration
 
 Set `OPENROUTER_API_KEY` in `.env` (see `.env.example`). `GET /api/health/providers` checks each configured model ID against `GET https://openrouter.ai/api/v1/models` and suggests a `:free` replacement if a model is unavailable.
+
+## Authentication (Optional, Feature-Flagged)
+
+Authentication is disabled by default (`AUTH_ENABLED=false`, `VITE_AUTH_ENABLED=false`) so the anonymous evaluator flow works out of the box.
+
+To enable JWT authentication:
+1. Set backend env vars in `.env`:
+   - `AUTH_ENABLED=true`
+   - `JWT_SECRET=<random-string-at-least-32-chars>` (startup fails if missing or shorter than 32 chars)
+   - `ACCESS_TOKEN_MINUTES=20`
+   - `REFRESH_TOKEN_DAYS=14`
+   - `COOKIE_SECURE=false` (`true` in production HTTPS)
+   - `ALLOWED_ORIGINS=http://localhost:5173`
+2. Set frontend env var in `frontend/.env` (or build env):
+   - `VITE_AUTH_ENABLED=true`
+3. Run migrations:
+   ```bash
+   cd backend
+   alembic upgrade head
+   ```
+4. Create the first admin user (no default credentials exist):
+   ```bash
+   cd backend
+   python -m app.cli create-user --email admin@example.com --password "your-secure-password" --display-name "Admin" --admin
+   ```

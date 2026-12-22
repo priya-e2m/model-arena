@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import settings
 from app.db import get_db
-from app.models import JudgeVerdict, Round, Vote
+from app.models import JudgeVerdict, Round, User, Vote
 from app.providers.registry import get_configured_providers
 from app.schemas import (
     AnonResponseOut,
@@ -18,9 +19,20 @@ from app.schemas import (
     VoteResultOut,
 )
 from app.services.arena_runner import SYSTEM_PROMPT, run_round
+from app.services.auth import get_optional_user
 from app.services.judge import compute_agreement, run_judge_for_round
 
 router = APIRouter(tags=["rounds"])
+
+
+def _require_user_if_enabled(user: User | None = Depends(get_optional_user)) -> User | None:
+    if settings.auth_enabled and user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
 
 
 def _prompt_text_for_round(round_row: Round) -> str:
@@ -43,7 +55,11 @@ def _guidelines_for_round(round_row: Round) -> str:
 
 
 @router.post("/rounds", response_model=RoundCreatedOut)
-async def create_round(payload: RoundCreate, db: Session = Depends(get_db)):
+async def create_round(
+    payload: RoundCreate,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(_require_user_if_enabled),
+):
     try:
         round_row = await run_round(
             db,
@@ -53,6 +69,10 @@ async def create_round(payload: RoundCreate, db: Session = Depends(get_db)):
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+    if current_user is not None:
+        round_row.user_id = current_user.id
+        db.commit()
 
     # reload with relations
     round_row = db.execute(
@@ -82,10 +102,14 @@ async def create_round(payload: RoundCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/rounds", response_model=list[RoundHistoryOut])
-def list_rounds(db: Session = Depends(get_db)):
-    rounds = db.execute(
-        select(Round).options(joinedload(Round.prompt), joinedload(Round.responses), joinedload(Round.votes)).order_by(Round.created_at.desc()).limit(100)
-    ).unique().scalars().all()
+def list_rounds(
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(_require_user_if_enabled),
+):
+    stmt = select(Round).options(joinedload(Round.prompt), joinedload(Round.responses), joinedload(Round.votes))
+    if current_user is not None:
+        stmt = stmt.where(Round.user_id == current_user.id)
+    rounds = db.execute(stmt.order_by(Round.created_at.desc()).limit(100)).unique().scalars().all()
     out = []
     for r in rounds:
         responses = list(r.responses)
@@ -103,16 +127,24 @@ def list_rounds(db: Session = Depends(get_db)):
 
 
 @router.get("/rounds/{round_id}")
-def get_round(round_id: str, evaluator_id: str | None = None, db: Session = Depends(get_db)):
+def get_round(
+    round_id: str,
+    evaluator_id: str | None = None,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(_require_user_if_enabled),
+):
     round_row = db.execute(
         select(Round).options(joinedload(Round.prompt), joinedload(Round.responses), joinedload(Round.votes)).where(Round.id == round_id)
     ).unique().scalar_one_or_none()
     if not round_row:
         raise HTTPException(status_code=404, detail="Round not found")
+    if current_user is not None and round_row.user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Round not found")
     responses = sorted(round_row.responses, key=lambda r: r.display_position)
+    effective_evaluator_id = current_user.id if current_user is not None else evaluator_id
     my_vote = None
-    if evaluator_id:
-        my_vote = next((v for v in round_row.votes if v.evaluator_id == evaluator_id), None)
+    if effective_evaluator_id:
+        my_vote = next((v for v in round_row.votes if v.evaluator_id == effective_evaluator_id), None)
     reveal = my_vote is not None
     base = {
         "round_id": round_row.id,
@@ -184,14 +216,22 @@ def get_round(round_id: str, evaluator_id: str | None = None, db: Session = Depe
 
 
 @router.post("/rounds/{round_id}/vote", response_model=VoteResultOut)
-async def vote_round(round_id: str, payload: VoteCreate, db: Session = Depends(get_db)):
+async def vote_round(
+    round_id: str,
+    payload: VoteCreate,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(_require_user_if_enabled),
+):
     round_row = db.execute(
         select(Round).options(joinedload(Round.prompt), joinedload(Round.responses), joinedload(Round.votes)).where(Round.id == round_id)
     ).unique().scalar_one_or_none()
     if not round_row:
         raise HTTPException(status_code=404, detail="Round not found")
+    if current_user is not None and round_row.user_id is not None and round_row.user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Round not found")
 
-    existing = next((v for v in round_row.votes if v.evaluator_id == payload.evaluator_id), None)
+    effective_evaluator_id = current_user.id if current_user is not None else payload.evaluator_id
+    existing = next((v for v in round_row.votes if v.evaluator_id == effective_evaluator_id), None)
     if existing:
         raise HTTPException(status_code=409, detail="You have already voted on this round")
 
@@ -229,7 +269,8 @@ async def vote_round(round_id: str, payload: VoteCreate, db: Session = Depends(g
 
     vote = Vote(
         round_id=round_row.id,
-        evaluator_id=payload.evaluator_id,
+        user_id=current_user.id if current_user is not None else None,
+        evaluator_id=effective_evaluator_id,
         choice=resolved_choice,
         winning_response_id=resolved_winning_id,
     )
@@ -239,7 +280,7 @@ async def vote_round(round_id: str, payload: VoteCreate, db: Session = Depends(g
     except Exception:
         db.rollback()
         # likely unique constraint race
-        existing2 = db.execute(select(Vote).where(Vote.round_id == round_id, Vote.evaluator_id == payload.evaluator_id)).scalar_one_or_none()
+        existing2 = db.execute(select(Vote).where(Vote.round_id == round_id, Vote.evaluator_id == effective_evaluator_id)).scalar_one_or_none()
         if existing2:
             raise HTTPException(status_code=409, detail="You have already voted on this round") from None
         raise
