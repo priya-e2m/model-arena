@@ -235,8 +235,8 @@ def test_round_and_vote_rate_limits_and_window_reset(monkeypatch):
         resp_after = client.post("/api/rounds", json={"category": "coding", "custom_prompt_text": "hi"})
         assert resp_after.status_code == 400
 
-    # Vote limit: 30/min
-    for _ in range(30):
+    # Vote limit: 3/min
+    for _ in range(3):
         resp = client.post("/api/rounds/missing-id/vote", json={"winning_response_id": "r1", "evaluator_id": "e1"})
         assert resp.status_code == 404
 
