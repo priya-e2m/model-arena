@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     judge_model: str = "nvidia/nemotron-3.5-lightning:free"
     judge_timeout_seconds: float = 30.0
     include_demo_data: bool = True
+    cost_simulator_enabled: bool = False
 
     access_key: str = ""
     rate_limit_per_minute: int = 60
