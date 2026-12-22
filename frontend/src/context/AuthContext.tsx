@@ -1,0 +1,185 @@
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { AUTH_ENABLED } from '../config/auth';
+import {
+  apiFetch,
+  parseErrorMessage,
+  setInMemoryToken,
+  setOnUnauthorized,
+} from '../lib/api';
+import type { AuthResponse, User } from '../lib/api';
+
+export interface AuthContextValue {
+  user: User | null;
+  accessToken: string | null;
+  isLoading: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  register: (email: string, displayName: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  refresh: () => Promise<boolean>;
+  updateProfile: (displayName: string) => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+function navigateToLogin(): void {
+  if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+    window.history.pushState({}, '', '/login');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(AUTH_ENABLED);
+
+  const clearAuth = useCallback(() => {
+    setInMemoryToken(null);
+    setAccessToken(null);
+    setUser(null);
+  }, []);
+
+  const applyAuth = useCallback((data: AuthResponse) => {
+    setInMemoryToken(data.accessToken);
+    setAccessToken(data.accessToken);
+    setUser(data.user);
+  }, []);
+
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (!AUTH_ENABLED) {
+      return false;
+    }
+    try {
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!res.ok) {
+        clearAuth();
+        return false;
+      }
+      const data = (await res.json()) as AuthResponse;
+      if (!data.accessToken || !data.user) {
+        clearAuth();
+        return false;
+      }
+      applyAuth(data);
+      return true;
+    } catch {
+      clearAuth();
+      return false;
+    }
+  }, [applyAuth, clearAuth]);
+
+  useEffect(() => {
+    setOnUnauthorized(() => {
+      clearAuth();
+      navigateToLogin();
+    });
+    return () => setOnUnauthorized(null);
+  }, [clearAuth]);
+
+  useEffect(() => {
+    if (!AUTH_ENABLED) {
+      setIsLoading(false);
+      return;
+    }
+    let active = true;
+    (async () => {
+      await refresh();
+      if (active) {
+        setIsLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [refresh]);
+
+  const login = useCallback(
+    async (email: string, password: string): Promise<void> => {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Invalid email or password.'));
+      }
+      const data = (await res.json()) as AuthResponse;
+      applyAuth(data);
+    },
+    [applyAuth],
+  );
+
+  const register = useCallback(
+    async (email: string, displayName: string, password: string): Promise<void> => {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, displayName, password }),
+      });
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Registration failed.'));
+      }
+      const data = (await res.json()) as AuthResponse;
+      applyAuth(data);
+    },
+    [applyAuth],
+  );
+
+  const logout = useCallback(async (): Promise<void> => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } finally {
+      clearAuth();
+    }
+  }, [clearAuth]);
+
+  const updateProfile = useCallback(
+    async (displayName: string): Promise<void> => {
+      const res = await apiFetch('/api/me/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ displayName }),
+      });
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Failed to update profile.'));
+      }
+      const data = (await res.json()) as { user: User };
+      setUser(data.user);
+    },
+    [],
+  );
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        accessToken,
+        isLoading,
+        login,
+        register,
+        logout,
+        refresh,
+        updateProfile,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return ctx;
+}

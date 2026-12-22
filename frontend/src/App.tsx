@@ -6,9 +6,15 @@ import rehypeHighlight from 'rehype-highlight';
 import {
   Activity, AlertCircle, ArrowDownRight, ArrowRight, BarChart3, Check, ChevronDown,
   ChevronRight, CircleHelp, Clock3, Code2, Copy, FlaskConical,
-  History as HistoryIcon, Info, LoaderCircle, Moon, MoreHorizontal, Play, RotateCcw,
-  Scale, Settings2, Sun, Trophy, X,
+  History as HistoryIcon, Info, LoaderCircle, LogOut, Moon, MoreHorizontal, Play, RotateCcw,
+  Scale, Settings2, Sun, Trophy, User as UserIcon, X,
 } from 'lucide-react';
+import { AUTH_ENABLED } from './config/auth';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { AccountPage } from './pages/AccountPage';
 import {
   armProviderTimeout, categories, describeChoice, getComparison, getLeaderboard,
   getPrompts, getRounds, postRound, postVote, retryResponse,
@@ -55,7 +61,18 @@ function MarkdownAnswer({ text }: { text: string }) {
 }
 
 function App() {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
+  );
+}
+
+function AppShell() {
+  const { user, isLoading: authLoading, logout } = useAuth();
   const [route, setRoute] = useState(window.location.pathname);
+  const [intendedPath, setIntendedPath] = useState('/');
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem('arena-theme') === 'dark');
   const [devOpen, setDevOpen] = useState(false);
   const [simulated, setSimulated] = useState(false);
@@ -74,10 +91,38 @@ function App() {
   const navigate = (path: string) => {
     window.history.pushState({}, '', path);
     setRoute(path);
+    setUserMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleRedirectToLogin = (fromPath: string) => {
+    setIntendedPath(fromPath);
+    navigate('/login');
+  };
+
+  const handleAuthSuccess = () => {
+    const target = intendedPath && intendedPath !== '/login' ? intendedPath : '/';
+    setIntendedPath('/');
+    navigate(target);
+  };
+
+  const handleLogout = async () => {
+    setUserMenuOpen(false);
+    await logout();
+    if (route.startsWith('/me')) {
+      navigate('/');
+    }
+  };
+
   const openHistoryRound = (round: RoundRecord) => setDrawer(round);
-  const routeName = route.startsWith('/leaderboard') ? 'Leaderboard' : route.startsWith('/history') ? 'History' : 'Arena';
+  const isAuthRoute = AUTH_ENABLED && (route.startsWith('/login') || route.startsWith('/register') || route.startsWith('/me'));
+  const routeName = isAuthRoute
+    ? ''
+    : route.startsWith('/leaderboard')
+      ? 'Leaderboard'
+      : route.startsWith('/history')
+        ? 'History'
+        : 'Arena';
 
   return <div className="app-shell">
     <header className="topbar">
@@ -95,10 +140,55 @@ function App() {
           {devOpen && <div className="dev-menu"><div className="menu-title">Developer tools</div><button onClick={() => { armProviderTimeout(); setSimulated(true); setDevOpen(false); }}><Activity size={15} /> Simulate provider timeout</button><p>{simulated ? 'Armed for the next run.' : 'Test a partial provider failure.'}</p></div>}
         </div>
         <button className="icon-button" aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`} onClick={() => setDark(!dark)}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
-        <div className="avatar" title="Agency workspace">A</div>
+        {AUTH_ENABLED ? (
+          authLoading ? null : user ? (
+            <div className="user-menu-wrap">
+              <button
+                type="button"
+                className="user-menu-trigger"
+                aria-expanded={userMenuOpen}
+                onClick={() => setUserMenuOpen((prev) => !prev)}
+              >
+                <span className="avatar" title={user.displayName}>{user.displayName.charAt(0).toUpperCase()}</span>
+                <span className="user-display-name">{user.displayName}</span>
+                <ChevronDown size={14} />
+              </button>
+              {userMenuOpen && (
+                <div className="user-menu-dropdown" role="menu">
+                  <button type="button" role="menuitem" onClick={() => navigate('/me')}>
+                    <UserIcon size={15} />
+                    <span>My Account</span>
+                  </button>
+                  <button type="button" role="menuitem" onClick={handleLogout}>
+                    <LogOut size={15} />
+                    <span>Logout</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="auth-nav-actions">
+              <button type="button" className="nav-link" onClick={() => navigate('/login')}>Login</button>
+              <button type="button" className="primary-button nav-register-btn" onClick={() => navigate('/register')}>Register</button>
+            </div>
+          )
+        ) : (
+          <div className="avatar" title="Agency workspace">A</div>
+        )}
       </div>
     </header>
     <main className="main-content">
+      {AUTH_ENABLED && route.startsWith('/login') && (
+        <LoginPage onSuccess={handleAuthSuccess} onNavigate={navigate} />
+      )}
+      {AUTH_ENABLED && route.startsWith('/register') && (
+        <RegisterPage onSuccess={() => navigate('/')} onNavigate={navigate} />
+      )}
+      {AUTH_ENABLED && route.startsWith('/me') && (
+        <ProtectedRoute currentPath={route} onRedirectToLogin={handleRedirectToLogin}>
+          <AccountPage />
+        </ProtectedRoute>
+      )}
       {routeName === 'Arena' && <Arena key="arena" onRunStarted={() => setSimulated(false)} />}
       {routeName === 'Leaderboard' && <Leaderboard onOpenRound={openHistoryRound} />}
       {routeName === 'History' && <History onOpenRound={openHistoryRound} />}
