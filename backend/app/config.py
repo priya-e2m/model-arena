@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     access_key: str = ""
     rate_limit_per_minute: int = 60
 
+    auth_enabled: bool = False
+    jwt_secret: str = ""
+    access_token_minutes: int = 15
+    refresh_token_days: int = 7
+    cookie_secure: bool = False
+
     models_json: str = Field(
         default='[{"key":"openrouter-nemotron-3-ultra","display_name":"NVIDIA Nemotron 3 Ultra","vendor":"NVIDIA","provider":"openrouter","model_id":"nvidia/nemotron-3-ultra-550b-a55b:free","price_input_per_mtok":0.0,"price_output_per_mtok":0.0,"timeout_seconds":60.0,"enabled":true},{"key":"openrouter-nemotron-nano","display_name":"NVIDIA Nemotron 3 Nano","vendor":"NVIDIA","provider":"openrouter","model_id":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free","price_input_per_mtok":0.0,"price_output_per_mtok":0.0,"timeout_seconds":45.0,"enabled":true},{"key":"openrouter-liquid-lfm3","display_name":"Liquid LFM3-1.7B","vendor":"Liquid AI","provider":"openrouter","model_id":"liquid/lfm-3-1.7b:free","price_input_per_mtok":0.0,"price_output_per_mtok":0.0,"timeout_seconds":30.0,"enabled":true}]'
     )
@@ -45,6 +51,10 @@ class Settings(BaseSettings):
         if not isinstance(data, list):
             raise ValueError("MODELS_JSON must be a JSON array")
         return [m for m in data if m.get("enabled", True)]
+
+    def validate_auth_config(self) -> None:
+        if self.auth_enabled and (not self.jwt_secret or len(self.jwt_secret) < 32):
+            raise RuntimeError("AUTH_ENABLED=true requires JWT_SECRET to be at least 32 characters long.")
 
 
 settings = Settings()
