@@ -168,10 +168,6 @@ function AppShell() {
         ].map((item) => <button key={item.name} className={`nav-link ${routeName === item.name ? 'active' : ''}`} onClick={() => navigate(item.path)} aria-current={routeName === item.name ? 'page' : undefined}>{item.icon}<span>{item.name}</span></button>)}
       </nav>
       <div className="top-actions">
-        <div className="dev-wrap">
-          <button className="icon-button" aria-label="Developer options" aria-expanded={devOpen} onClick={() => setDevOpen(!devOpen)}><MoreHorizontal size={19} /></button>
-          {devOpen && <div className="dev-menu"><div className="menu-title">Developer tools</div><button onClick={() => { armProviderTimeout(); setSimulated(true); setDevOpen(false); }}><Activity size={15} /> Simulate provider timeout</button><p>{simulated ? 'Armed for the next run.' : 'Test a partial provider failure.'}</p></div>}
-        </div>
         <button
           className="icon-button"
           aria-label={`Theme: ${themePref}. Click to switch theme`}
