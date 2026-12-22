@@ -116,7 +116,7 @@ async function defaultFetchSimulation(params: {
     query.set('retry_rate', String(params.retry_rate));
   }
 
-  const res = await apiFetch(`/cost-simulator?${query.toString()}`);
+  const res = await apiFetch(`/api/insights/cost-simulator?${query.toString()}`);
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Could not load cost simulation.'));
   }
