@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes_admin import router as admin_router
 from app.api.routes_auth import router as auth_router
 from app.api.routes_health import router as health_router
+from app.api.routes_insights import router as insights_router
 from app.api.routes_leaderboard import router as leaderboard_router
 from app.api.routes_me import router as me_router
 from app.api.routes_prompts import router as prompts_router
@@ -109,3 +110,4 @@ app.include_router(me_router, prefix="/api")
 app.include_router(prompts_router, prefix="/api")
 app.include_router(rounds_router, prefix="/api")
 app.include_router(leaderboard_router, prefix="/api")
+app.include_router(insights_router, prefix="/api")
