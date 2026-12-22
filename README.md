@@ -164,3 +164,8 @@ To enable JWT authentication:
 - `TRUSTED_PROXY_COUNT` (default `0`): number of trusted reverse proxies before reading `X-Forwarded-For`.
 - `PUBLIC_LEADERBOARD` (default `true`): set to `false` to require login for `/api/leaderboard*` when `AUTH_ENABLED=true`.
 - `MAX_REQUEST_BYTES` (default `1048576`) & `MAX_PROMPT_CHARS` (default `4000`): request/prompt size limits.
+
+## Cost Simulator (Optional, Feature-Flagged)
+
+- `COST_SIMULATOR_ENABLED` (default `false`): enables `GET /api/insights/cost-simulator` on the backend.
+- `VITE_COST_SIMULATOR_ENABLED` (default `false`): enables the **Cost** tab on the Leaderboard page.
