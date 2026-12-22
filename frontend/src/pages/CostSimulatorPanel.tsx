@@ -41,7 +41,8 @@ const DEBOUNCE_MS = 250;
 
 const tabularStyle = { fontVariantNumeric: 'tabular-nums' } as const;
 
-function formatCurrency(amount: number, decimals = 2): string {
+function formatCurrency(amount: number | null | undefined, decimals = 2): string {
+  if (amount == null || Number.isNaN(amount)) return '—';
   return `$${amount.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
