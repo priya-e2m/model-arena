@@ -1,3 +1,5 @@
+import { getInMemoryToken } from './lib/api';
+
 export const categories = ['Ad copy', 'Summarization', 'Data extraction', 'Coding', 'Reasoning'] as const;
 export type Category = (typeof categories)[number];
 export type Choice = 'A' | 'B' | 'C' | 'tie' | 'none';
@@ -67,9 +69,16 @@ function getEvaluatorId(): string {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getInMemoryToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...((init?.headers as Record<string, string>) || {}),
+  };
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     ...init,
+    credentials: 'include',
+    headers,
   });
   if (!res.ok) {
     const text = await res.text();
