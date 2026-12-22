@@ -351,7 +351,7 @@ export async function getRounds(): Promise<RoundRecord[]> {
       choice: r.judge_choice ?? 'none',
       reasoning: '',
       model: '',
-      status: r.judge_choice ? 'completed' : 'unavailable',
+      status: r.judge_choice ? 'success' : 'unavailable',
     },
     agreement: r.agreement ?? 'unavailable',
   }));

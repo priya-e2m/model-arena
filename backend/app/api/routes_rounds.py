@@ -125,16 +125,20 @@ def list_rounds(
         joinedload(Round.prompt),
         joinedload(Round.responses),
         joinedload(Round.votes),
-        joinedload(Round.judge_verdict),
     )
     if current_user is not None:
         stmt = stmt.where(Round.user_id == current_user.id)
     rounds = db.execute(stmt.order_by(Round.created_at.desc()).limit(100)).unique().scalars().all()
+    round_ids = [r.id for r in rounds]
+    verdicts_by_round: dict[str, JudgeVerdict] = {}
+    if round_ids:
+        for jv in db.execute(select(JudgeVerdict).where(JudgeVerdict.round_id.in_(round_ids))).scalars().all():
+            verdicts_by_round[jv.round_id] = jv
     out = []
     for r in rounds:
         responses = list(r.responses)
         vote = r.votes[0] if r.votes else None
-        jv = r.judge_verdict
+        jv = verdicts_by_round.get(r.id)
         human_choice = vote.choice if vote else None
         judge_choice = jv.choice if (jv and jv.status == "success") else None
         if human_choice and judge_choice and human_choice in ("A", "B", "C", "tie", "none") and judge_choice in ("A", "B", "C", "tie", "none"):
