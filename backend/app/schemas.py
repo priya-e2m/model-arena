@@ -128,6 +128,9 @@ class RoundHistoryOut(BaseModel):
     voted: bool
     response_count: int
     success_count: int
+    human_choice: str | None = None
+    judge_choice: str | None = None
+    agreement: str = "unavailable"
 
 
 class LeaderboardRowOut(BaseModel):

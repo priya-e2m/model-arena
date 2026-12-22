@@ -121,13 +121,26 @@ def list_rounds(
     db: Session = Depends(get_db),
     current_user: User | None = Depends(_require_user_if_enabled),
 ):
-    stmt = select(Round).options(joinedload(Round.prompt), joinedload(Round.responses), joinedload(Round.votes))
+    stmt = select(Round).options(
+        joinedload(Round.prompt),
+        joinedload(Round.responses),
+        joinedload(Round.votes),
+        joinedload(Round.judge_verdict),
+    )
     if current_user is not None:
         stmt = stmt.where(Round.user_id == current_user.id)
     rounds = db.execute(stmt.order_by(Round.created_at.desc()).limit(100)).unique().scalars().all()
     out = []
     for r in rounds:
         responses = list(r.responses)
+        vote = r.votes[0] if r.votes else None
+        jv = r.judge_verdict
+        human_choice = vote.choice if vote else None
+        judge_choice = jv.choice if (jv and jv.status == "success") else None
+        if human_choice and judge_choice and human_choice in ("A", "B", "C", "tie", "none") and judge_choice in ("A", "B", "C", "tie", "none"):
+            agreement = "same" if human_choice == judge_choice else "different"
+        else:
+            agreement = "unavailable"
         out.append(RoundHistoryOut(
             id=r.id,
             category=r.category,  # type: ignore
@@ -137,6 +150,9 @@ def list_rounds(
             voted=len(r.votes) > 0,
             response_count=len(responses),
             success_count=sum(1 for x in responses if x.status == "success"),
+            human_choice=human_choice,
+            judge_choice=judge_choice,
+            agreement=agreement,
         ))
     return out
 

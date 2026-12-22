@@ -329,16 +329,31 @@ export async function getComparison(category?: Category | 'All', _from?: string,
 }
 
 export async function getRounds(): Promise<RoundRecord[]> {
-  const rows = await apiFetch<Array<{ id: string; category: string; prompt_text: string; created_at: string }>>('/rounds');
+  const rows = await apiFetch<
+    Array<{
+      id: string;
+      category: string;
+      prompt_text: string;
+      created_at: string;
+      human_choice?: Choice | null;
+      judge_choice?: Choice | null;
+      agreement?: 'same' | 'different' | 'unavailable';
+    }>
+  >('/rounds');
   return rows.map((r) => ({
     round_id: r.id,
     category: API_TO_CAT[r.category] || ('Reasoning' as Category),
     prompt: r.prompt_text,
     date: r.created_at.slice(0, 10),
     answers: [],
-    human_choice: null,
-    judge: { choice: 'none', reasoning: '', model: '', status: 'unavailable' },
-    agreement: 'unavailable',
+    human_choice: r.human_choice ?? null,
+    judge: {
+      choice: r.judge_choice ?? 'none',
+      reasoning: '',
+      model: '',
+      status: r.judge_choice ? 'completed' : 'unavailable',
+    },
+    agreement: r.agreement ?? 'unavailable',
   }));
 }
 
