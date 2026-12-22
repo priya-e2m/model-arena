@@ -512,8 +512,8 @@ export function CostSimulatorPanel({ fetchSimulation }: CostSimulatorPanelProps)
                           </div>
                         </td>
                         <td style={tabularStyle}>
-                          {row.avg_input_tokens.toLocaleString('en-US')} /{' '}
-                          {row.avg_output_tokens.toLocaleString('en-US')}
+                          {(row.avg_input_tokens ?? 0).toLocaleString('en-US')} /{' '}
+                          {(row.avg_output_tokens ?? 0).toLocaleString('en-US')}
                         </td>
                         <td style={tabularStyle}>{formatCurrency(row.cost_per_request, 4)}</td>
                         <td style={tabularStyle}>
