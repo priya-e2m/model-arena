@@ -61,3 +61,8 @@ Elo ratings, streaming, AI-as-judge, multi-turn chat, fine-tuning, RAG, MCP, PDF
 - **Short-lived JWT access token + rotating httpOnly refresh cookie**: Access tokens (HS256, 20m default) are kept in memory on the frontend (`AuthContext`) rather than `localStorage` to mitigate XSS token theft. Refresh tokens are stored hashed (SHA-256) in `refresh_tokens` and delivered via `httpOnly`, `SameSite=Lax` (`Secure` when `COOKIE_SECURE=true`) cookies, rotating on every `/api/auth/refresh` call.
 - **Feature-flagged rollout (`AUTH_ENABLED` / `VITE_AUTH_ENABLED`, default `false`)**: Keeps `main` behavior 100% intact for anonymous evaluators, CI, and existing demos while allowing opt-in per-user authentication.
 - **Additive, reversible Alembic migration (`0006_jwt_auth`)**: Creates `users` and `refresh_tokens` and adds nullable `user_id` foreign keys to `rounds` and `votes` so existing anonymous rows remain valid and `downgrade()` cleanly reverses the schema.
+
+## Typography & Spacing Scale
+
+- **Instrument Sans + IBM Plex Mono**: Replaced `Fraunces` and `DM Sans` with `Instrument Sans` (400/500/600) for UI, headings, KPI numbers, and ballot labels, paired with `IBM Plex Mono` (400/500) and `tabular-nums` for model IDs, latency, tokens, cost, and win rates.
+- **17px base / 13px minimum type scale**: Set `html { font-size: 100%; }` and `body` to `1.0625rem` (`17px`) with `1.55` line-height, and enforced `--text-xs: 0.8125rem` (`13px`) as the floor across all UI elements, alongside `44px` minimum click targets and `56px–64px` table rows.
