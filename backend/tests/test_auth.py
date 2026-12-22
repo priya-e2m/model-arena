@@ -5,18 +5,19 @@ from pathlib import Path
 
 import jwt
 import pytest
-from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from alembic import command
 from app.config import settings
 from app.db import Base, get_db
 from app.main import app
-from app.models import Prompt, Response as ModelResponse, Round, User, Vote
-from app.services.auth import auth_rate_limiter, hash_password
+from app.models import Response as ModelResponse
+from app.models import Round, User
+from app.services.auth import auth_rate_limiter
 
 
 def _make_client():
