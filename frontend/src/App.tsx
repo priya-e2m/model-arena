@@ -19,6 +19,8 @@ import { subscribeRateLimitInfo } from './lib/api';
 import { RateLimitError, sanitizeNextPath } from './lib/rateLimit';
 import type { RateLimitInfo } from './lib/rateLimit';
 import { useRateLimitCountdown } from './hooks/useRateLimitCountdown';
+import { useDelayedLoading } from './hooks/useDelayedLoading';
+import { Skeleton, SkeletonRegion } from './components/Skeleton';
 import {
   categories, describeChoice, getComparison, getLeaderboard,
   getPrompts, getRound, getRounds, postRound, postVote, retryResponse,
@@ -226,11 +228,12 @@ function AppShell() {
       {routeName === 'Arena' && (
         AUTH_ENABLED ? (
           authLoading ? (
-            <div className="arena-gate-skeleton" role="status" aria-live="polite" aria-label="Loading Model Arena">
-              <div className="skeleton-line short" />
-              <div className="skeleton-line medium" />
-              <div className="skeleton-line" />
-            </div>
+            <SkeletonRegion label="Loading Model Arena" className="arena-gate-skeleton">
+              <Skeleton width="35%" height={12} />
+              <Skeleton width="72%" height={24} />
+              <Skeleton width="100%" height={14} />
+              <Skeleton width="60%" height={14} />
+            </SkeletonRegion>
           ) : user ? (
             <Arena key="arena" onRunStarted={() => {}} />
           ) : (
@@ -422,7 +425,9 @@ function Arena({ onRunStarted }: { onRunStarted: () => void }) {
       </div>
     </section>
 
-    {running && <section className="results-block" aria-live="polite"><div className="results-heading"><div><div className="section-kicker">03 <span>·</span> RESPONSES</div><h2>Comparing three models</h2></div><span className="progress-label"><LoaderCircle size={14} className="spin" /> Providers are responding</span></div><div className="answer-grid">{['A', 'B', 'C'].map((label) => <div className="answer-card skeleton-card" key={label}><div className="answer-card-top"><span className="answer-label">Answer {label}</span><span className="skeleton-line short" /></div><div className="skeleton-line" /><div className="skeleton-line" /><div className="skeleton-line medium" /><div className="skeleton-line" /><div className="skeleton-line short" /></div>)}</div></section>}
+    {running && !runError && !arenaRateLimited && (
+      <ArenaSkeleton running={running} />
+    )}
 
     {runError && !running && <div className="alert error-alert" role="alert"><AlertCircle size={17} /><div><strong>Comparison unavailable</strong><p>{runError}</p><RetryTimer seconds={30} /></div><button className="text-button" onClick={run}>Retry <RotateCcw size={13} /></button></div>}
 
@@ -461,6 +466,7 @@ function Leaderboard({ onOpenRound }: { onOpenRound: (round: RoundRecord) => voi
   const [stats, setStats] = useState<{ human: ModelStats[]; judge: ModelStats[]; count: number } | null>(null);
   const [comparison, setComparison] = useState<Awaited<ReturnType<typeof getComparison>> | null>(null);
   const [loading, setLoading] = useState(true);
+  const showSkeleton = useDelayedLoading(loading);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [roundFilter, setRoundFilter] = useState<'all' | 'same' | 'different'>('all');
@@ -478,8 +484,8 @@ function Leaderboard({ onOpenRound }: { onOpenRound: (round: RoundRecord) => voi
     <PageHeading eyebrow="PERFORMANCE OVERVIEW" title="Leaderboard" description="See how human evaluations and the judge compare over time." right={<div className="sample-badge"><span className="live-dot" /> {stats?.count ?? '—'} rounds</div>} />
     <div className="filters-bar"><div className="filter-select"><Settings2 size={15} /><select aria-label="Filter by category" value={category} onChange={(e) => setCategory(e.target.value as Category | 'All')}><option>All</option>{categories.map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={13} /></div><div className="filter-date"><span>Date range</span><input type="date" aria-label="From date" value={from} onChange={(e) => setFrom(e.target.value)} /><span className="date-dash">—</span><input type="date" aria-label="To date" value={to} onChange={(e) => setTo(e.target.value)} /></div></div>
     <div className="leaderboard-tabs" role="tablist" aria-label="Leaderboard view">{[{ id: 'human', label: 'Human votes', icon: <Trophy size={14} /> }, { id: 'judge', label: 'LLM judge', icon: <Scale size={14} /> }, { id: 'comparison', label: 'Human vs Judge', icon: <Activity size={14} /> }].map((item) => <button key={item.id} role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id as LeaderboardTab)}>{item.icon}{item.label}</button>)}</div>
-    {loading && <div className="loading-state"><LoaderCircle className="spin" size={20} /> Loading leaderboard…</div>}
     {error && !loading && <div className="alert error-alert"><AlertCircle size={17} /><p>{error}</p><button className="text-button" onClick={() => setReload((value) => value + 1)}>Retry</button></div>}
+    {showSkeleton && !error && <LeaderboardSkeleton tab={tab} />}
     {!loading && !error && tab !== 'comparison' && <div className="panel leaderboard-panel"><div className="table-heading"><div><div className="section-kicker">{tab === 'human' ? 'HUMAN VOTES' : 'AUTOMATED JUDGE'}</div><h2>Model performance</h2></div><span className="table-count">{stats?.count ?? 0} evaluated rounds</span></div>{(tableStats?.length ?? 0) === 0 ? <div className="empty-table">No evaluations match these filters.</div> : <div className="table-scroll"><table><thead><tr><th>RANK</th><th>MODEL</th><th>WIN RATE <span className="th-sub">· EVALUATIONS</span></th><th>AVG. LATENCY</th><th>AVG. COST</th><th>SUCCESS</th></tr></thead><tbody>{tableStats?.map((row) => <tr key={row.model}><td><span className={`rank ${row.rank === 1 ? 'rank-first' : ''}`}>{String(row.rank).padStart(2, '0')}</span></td><td><div className="model-cell"><span className={`model-dot dot-${row.rank}`} /><span><b>{row.model}</b><small>{row.model.includes('Gemini') ? 'Google' : row.model.includes('GPT') ? 'OpenAI' : 'Alibaba'}</small></span></div></td><td><div className="win-cell"><div className="mini-bar"><span style={{ width: `${row.win_rate}%` }} /></div><b>{row.win_rate}%</b><small>({row.evaluations})</small>{row.evaluations < 10 && <span className="sample-warning" title="Low sample size: fewer than 10 evaluations"><Info size={13} /></span>}</div></td><td>{duration(row.avg_latency)}</td><td>${row.avg_cost.toFixed(4)}</td><td><span className="success-rate"><i />{row.success_rate}%</span></td></tr>)}</tbody></table></div>}<div className="chart-foot"><span>WIN RATE DISTRIBUTION</span>{(tableStats ?? []).map((row) => <div className="chart-row" key={row.model}><span>{row.model}</span><div className="horizontal-track"><span style={{ width: `${row.win_rate}%` }} /></div><b>{row.win_rate}%</b></div>)}</div></div>}
     {!loading && !error && tab === 'comparison' && comparison && <div className="comparison-view">
       <div className="kpi-grid"><Kpi label="Overall agreement" value={`${comparison.agreement_rate}%`} detail="Human and judge chose the same outcome" icon={<Check size={16} />} accent="purple" /><Kpi label="Rounds compared" value={String(comparison.rounds_compared)} detail="Rounds with a completed judge verdict" icon={<BarChart3 size={16} />} /><Kpi label="Disagreements" value={String(comparison.disagreement_count)} detail="Different answer or outcome selected" icon={<ArrowDownRight size={16} />} accent="amber" /><Kpi label="Human Tie / None" value={String(comparison.human_non_winner_count)} detail="Non-model outcomes count as picks" icon={<Scale size={16} />} /></div>
@@ -507,6 +513,7 @@ function PickCell({ choice, model }: { choice: Choice | null; model?: string }) 
 function History({ onOpenRound }: { onOpenRound: (round: RoundRecord) => void }) {
   const [rounds, setRounds] = useState<RoundRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const showSkeleton = useDelayedLoading(loading);
   const [error, setError] = useState('');
   const [category, setCategory] = useState<Category | 'All'>('All');
   useEffect(() => { let alive = true; getRounds().then((items) => { if (alive) setRounds(items); }).catch(() => { if (alive) setError('Could not load round history.'); }).finally(() => { if (alive) setLoading(false); }); return () => { alive = false; }; }, []);
@@ -515,8 +522,8 @@ function History({ onOpenRound }: { onOpenRound: (round: RoundRecord) => void })
   return <>
     <PageHeading eyebrow="PAST EVALUATIONS" title="History" description="Review previous rounds, outcomes, and judge alignment." right={<div className="sample-badge"><HistoryIcon size={14} /> {rounds.length} rounds</div>} />
     <div className="history-filters"><div><div className="section-kicker">ROUND ARCHIVE</div><h2>All evaluations</h2></div><div className="filter-select"><Settings2 size={15} /><select aria-label="Filter history by category" value={category} onChange={(e) => setCategory(e.target.value as Category | 'All')}><option>All</option>{categories.map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={13} /></div></div>
-    {loading && <div className="loading-state"><LoaderCircle className="spin" size={20} /> Loading rounds…</div>}
     {error && !loading && <div className="alert error-alert"><AlertCircle size={16} />{error}<button className="text-button" onClick={() => { setLoading(true); setError(''); getRounds().then(setRounds).catch(() => setError('Could not load round history.')).finally(() => setLoading(false)); }}>Retry</button></div>}
+    {showSkeleton && !error && <HistorySkeleton />}
     {!loading && !error && <section className="panel history-panel"><RoundTable rounds={enriched} onOpen={onOpenRound} /></section>}
   </>;
 }
@@ -526,6 +533,174 @@ function RoundDrawer({ round, onClose }: { round: RoundRecord; onClose: () => vo
   const humanName = round.human_choice && ['A', 'B', 'C'].includes(round.human_choice) ? round.answers.find((answer) => answer.label === round.human_choice)?.model : undefined;
   const judgeName = round.judge?.choice && ['A', 'B', 'C'].includes(round.judge.choice) ? round.answers.find((answer) => answer.label === round.judge?.choice)?.model : undefined;
   return <div className="drawer-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><aside className="round-drawer" role="dialog" aria-modal="true" aria-label="Round details"><div className="drawer-head"><div><div className="section-kicker">ROUND DETAILS</div><h2>Evaluation</h2></div><button className="icon-button" onClick={onClose} aria-label="Close details"><X size={18} /></button></div><div className="drawer-meta"><span className="category-chip">{round.category}</span><span>{prettyDate(round.date)}</span><span className={`agreement-pill ${round.agreement === 'same' ? 'same' : 'different'}`}>{round.agreement === 'same' ? 'Same' : 'Different'}</span></div><div className="drawer-prompt"><small>PROMPT</small><p>{round.prompt}</p></div><div className="drawer-picks"><div><small>HUMAN PICK</small><b>{round.human_choice ? describeChoice(round.human_choice, round) : 'Not voted'}</b>{humanName && <span>{humanName}</span>}</div><div><small>JUDGE PICK</small><b>{round.judge?.choice ? describeChoice(round.judge.choice, round) : 'Unavailable'}</b>{judgeName && <span>{judgeName}</span>}</div></div><div className="drawer-answer-title"><div className="section-kicker">ALL RESPONSES</div><span>Identities revealed</span></div><div className="drawer-answers">{round.answers.map((answer) => <article className="drawer-answer" key={answer.label}><div className="drawer-answer-head"><b>Answer {answer.label}</b><span className={answer.status === 'success' ? 'answer-state-ok' : 'answer-state-fail'}>{answer.status === 'success' ? answer.model : 'Timed out'}</span></div>{answer.status === 'success' ? <div className="drawer-answer-text"><MarkdownAnswer text={answer.text} /></div> : <p className="drawer-fail">No response (timed out)</p>}</article>)}</div><div className="drawer-reason"><small>JUDGE REASONING</small><p>{round.judge?.reasoning ?? 'Judge unavailable for this round.'}</p><span>{round.judge?.model ?? 'Judge unavailable'}</span></div></aside></div>;
+}
+
+function ArenaSkeleton({ running }: { running: boolean }) {
+  const showSkeleton = useDelayedLoading(running);
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    if (!running) {
+      setElapsed(0);
+      return;
+    }
+    setElapsed(0);
+    const id = window.setInterval(() => {
+      setElapsed((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [running]);
+
+  if (!showSkeleton) return null;
+
+  return (
+    <section className="results-block" aria-live="polite">
+      <div className="results-heading">
+        <div>
+          <div className="section-kicker">03 <span>·</span> RESPONSES</div>
+          <h2>Comparing three models</h2>
+        </div>
+        <span className="progress-label">
+          <LoaderCircle size={14} className="spin" /> Asking 3 models... · {elapsed}s
+        </span>
+      </div>
+      <SkeletonRegion label="Asking 3 models..." className="answer-grid">
+        {['A', 'B', 'C'].map((label) => (
+          <div className="answer-card skeleton-card" key={label}>
+            <div className="answer-card-top">
+              <span className="answer-label">Answer {label}</span>
+              <Skeleton width={68} height={18} radius={999} />
+            </div>
+            <Skeleton width="100%" height={10} />
+            <Skeleton width="92%" height={10} />
+            <Skeleton width="68%" height={10} />
+            <Skeleton width="96%" height={10} />
+            <Skeleton width="42%" height={10} />
+          </div>
+        ))}
+      </SkeletonRegion>
+    </section>
+  );
+}
+
+function LeaderboardSkeleton({ tab }: { tab: LeaderboardTab }) {
+  if (tab === 'comparison') {
+    return (
+      <SkeletonRegion label="Loading leaderboard comparison" className="comparison-view">
+        <div className="kpi-grid">
+          {[0, 1, 2, 3].map((i) => (
+            <div className="panel kpi-card" key={i}>
+              <Skeleton width={28} height={28} radius={7} />
+              <Skeleton width="55%" height={11} style={{ marginTop: 10 }} />
+              <Skeleton width="40%" height={26} style={{ marginTop: 8 }} />
+              <Skeleton width="80%" height={11} style={{ marginTop: 8 }} />
+            </div>
+          ))}
+        </div>
+        <div className="chart-grid">
+          <section className="panel chart-panel">
+            <div className="panel-title">
+              <div>
+                <Skeleton width={110} height={10} />
+                <Skeleton width={160} height={20} style={{ marginTop: 6 }} />
+              </div>
+            </div>
+            <div className="skeleton-chart-bars">
+              {[0, 1, 2].map((i) => (
+                <div className="skeleton-bar-pair" key={i}>
+                  <Skeleton width={24} height="70%" radius={4} />
+                  <Skeleton width={24} height="55%" radius={4} />
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="panel chart-panel category-agreement">
+            <div className="panel-title">
+              <div>
+                <Skeleton width={120} height={10} />
+                <Skeleton width={180} height={20} style={{ marginTop: 6 }} />
+              </div>
+            </div>
+            <div className="skeleton-stack">
+              {[0, 1, 2, 3].map((i) => (
+                <div className="agreement-row" key={i}>
+                  <Skeleton width={90} height={12} />
+                  <Skeleton width="100%" height={10} radius={999} />
+                  <Skeleton width={36} height={12} />
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+        <section className="panel rounds-panel">
+          <div className="table-heading">
+            <div>
+              <Skeleton width={130} height={10} />
+              <Skeleton width={180} height={20} style={{ marginTop: 6 }} />
+            </div>
+          </div>
+          <div className="skeleton-stack">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} width="100%" height={36} />
+            ))}
+          </div>
+        </section>
+      </SkeletonRegion>
+    );
+  }
+
+  return (
+    <SkeletonRegion label="Loading leaderboard" className="panel leaderboard-panel">
+      <div className="table-heading">
+        <div>
+          <Skeleton width={100} height={10} />
+          <Skeleton width={170} height={20} style={{ marginTop: 6 }} />
+        </div>
+        <Skeleton width={110} height={14} />
+      </div>
+      <div className="skeleton-stack">
+        {[0, 1, 2].map((i) => (
+          <div className="skeleton-row-inline" key={i}>
+            <Skeleton width={32} height={20} />
+            <Skeleton width="28%" height={16} />
+            <Skeleton width="24%" height={12} />
+            <Skeleton width="14%" height={12} />
+            <Skeleton width="14%" height={12} />
+            <Skeleton width="10%" height={12} />
+          </div>
+        ))}
+      </div>
+      <div className="chart-foot">
+        <Skeleton width={150} height={10} style={{ marginBottom: 10 }} />
+        {[0, 1, 2].map((i) => (
+          <div className="chart-row" key={i}>
+            <Skeleton width={110} height={12} />
+            <Skeleton width="100%" height={10} radius={999} />
+            <Skeleton width={38} height={12} />
+          </div>
+        ))}
+      </div>
+    </SkeletonRegion>
+  );
+}
+
+function HistorySkeleton() {
+  return (
+    <SkeletonRegion label="Loading round history" className="panel history-panel">
+      <div className="skeleton-stack">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div className="skeleton-row-inline" key={i}>
+            <Skeleton width={80} height={14} />
+            <Skeleton width={76} height={20} radius={999} />
+            <Skeleton width="38%" height={14} />
+            <Skeleton width={88} height={14} />
+            <Skeleton width={88} height={14} />
+            <Skeleton width={70} height={20} radius={999} />
+          </div>
+        ))}
+      </div>
+    </SkeletonRegion>
+  );
 }
 
 export default App;

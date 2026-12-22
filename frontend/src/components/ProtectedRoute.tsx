@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { Skeleton, SkeletonRegion } from './Skeleton';
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -25,10 +25,12 @@ export function ProtectedRoute({
 
   if (isLoading) {
     return (
-      <div className="auth-loading" role="status" aria-live="polite">
-        <LoaderCircle size={20} className="spin" />
-        <span>Checking session...</span>
-      </div>
+      <SkeletonRegion label="Checking session..." className="arena-gate-skeleton">
+        <Skeleton width="42%" height={12} />
+        <Skeleton width="78%" height={24} />
+        <Skeleton width="100%" height={12} />
+        <Skeleton width="65%" height={12} />
+      </SkeletonRegion>
     );
   }
 
