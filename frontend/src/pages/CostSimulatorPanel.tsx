@@ -143,7 +143,7 @@ async function defaultFetchSimulation(params: {
         monthly_cost_output: calcOut,
       };
     }),
-  } as CostSimulatorResponse;
+  } as unknown as CostSimulatorResponse;
 }
 
 function Skeleton() {
