@@ -123,7 +123,32 @@ async function defaultFetchSimulation(params: {
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Could not load cost simulation.'));
   }
-  return (await res.json()) as CostSimulatorResponse;
+  const raw = (await res.json()) as CostSimulatorResponse & {
+    models: Array<
+      CostSimulatorModel & {
+        display_name?: string;
+        price_in?: number;
+        price_out?: number;
+      }
+    >;
+  };
+  const effReq = params.monthly_volume * (1 + (params.retry_rate ?? 0) / 100);
+  return {
+    ...raw,
+    models: (raw.models ?? []).map((m) => {
+      const inTokens = params.avg_input_tokens && params.avg_input_tokens > 0 ? params.avg_input_tokens : (m.avg_input_tokens ?? 0);
+      const outTokens = m.avg_output_tokens ?? 0;
+      const calcIn = m.monthly_cost_input ?? (effReq * inTokens * (m.price_in ?? 0)) / 1_000_000;
+      const calcOut = m.monthly_cost_output ?? (effReq * outTokens * (m.price_out ?? 0)) / 1_000_000;
+      return {
+        ...m,
+        model_name: m.model_name ?? m.display_name ?? m.model_id,
+        win_rate: m.win_rate !== null && m.win_rate <= 1 ? Number((m.win_rate * 100).toFixed(1)) : m.win_rate,
+        monthly_cost_input: calcIn,
+        monthly_cost_output: calcOut,
+      };
+    }),
+  };
 }
 
 function Skeleton() {
