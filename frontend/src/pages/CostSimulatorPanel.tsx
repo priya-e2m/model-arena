@@ -123,14 +123,9 @@ async function defaultFetchSimulation(params: {
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Could not load cost simulation.'));
   }
-  const raw = (await res.json()) as CostSimulatorResponse & {
-    models: Array<
-      CostSimulatorModel & {
-        display_name?: string;
-        price_in?: number;
-        price_out?: number;
-      }
-    >;
+  const raw = (await res.json()) as {
+    models?: Array<Record<string, any>>;
+    [key: string]: any;
   };
   const effReq = params.monthly_volume * (1 + (params.retry_rate ?? 0) / 100);
   return {
@@ -148,7 +143,7 @@ async function defaultFetchSimulation(params: {
         monthly_cost_output: calcOut,
       };
     }),
-  };
+  } as CostSimulatorResponse;
 }
 
 function Skeleton() {
