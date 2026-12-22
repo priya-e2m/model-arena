@@ -10,6 +10,14 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.models import RefreshToken, User, utcnow
+from app.services.app_rate_limit import (
+    apply_rate_limit_headers,
+    check_login_rate_limit,
+    check_register_rate_limit,
+    get_client_ip,
+    record_failed_login,
+    record_successful_login,
+)
 from app.services.auth import (
     check_auth_rate_limit,
     create_access_token,
@@ -111,7 +119,12 @@ def register(
     db: Session = Depends(get_db),
 ):
     email = payload.email.strip().lower()
-    check_auth_rate_limit(request, email=email)
+    if settings.rate_limit_enabled:
+        ip = get_client_ip(request)
+        rl = check_register_rate_limit(ip)
+        apply_rate_limit_headers(response, rl)
+    else:
+        check_auth_rate_limit(request, email=email)
 
     existing = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
     if existing:
@@ -138,19 +151,32 @@ def login(
     db: Session = Depends(get_db),
 ):
     email = payload.email.strip().lower()
-    check_auth_rate_limit(request, email=email)
+    ip = get_client_ip(request)
+    if settings.rate_limit_enabled:
+        rl = check_login_rate_limit(ip, email)
+        apply_rate_limit_headers(response, rl)
+    else:
+        check_auth_rate_limit(request, email=email)
 
     user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
     if not user:
         dummy_verify(payload.password)
+        if settings.rate_limit_enabled:
+            record_failed_login(email, ip)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
     if not verify_password(payload.password, user.password_hash):
+        if settings.rate_limit_enabled:
+            record_failed_login(email, ip)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
     if not user.is_active:
+        if settings.rate_limit_enabled:
+            record_failed_login(email, ip)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
+    if settings.rate_limit_enabled:
+        record_successful_login(email, ip, user.id)
     user.last_login_at = utcnow()
     return _issue_session(db, response, user)
 
