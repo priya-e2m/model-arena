@@ -41,10 +41,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  const applyAuth = useCallback((data: AuthResponse) => {
-    setInMemoryToken(data.accessToken);
-    setAccessToken(data.accessToken);
-    setUser(data.user);
+  const applyAuth = useCallback((data: AuthResponse & { access_token?: string; user: User & { display_name?: string; created_at?: string } }) => {
+    const token = data.access_token ?? data.accessToken;
+    setInMemoryToken(token);
+    setAccessToken(token);
+    setUser({
+      id: data.user.id,
+      email: data.user.email,
+      displayName: data.user.display_name ?? data.user.displayName ?? '',
+      createdAt: data.user.created_at ?? data.user.createdAt,
+    });
   }, []);
 
   const refresh = useCallback(async (): Promise<boolean> => {
@@ -61,8 +67,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearAuth();
         return false;
       }
-      const data = (await res.json()) as AuthResponse;
-      if (!data.accessToken || !data.user) {
+      const data = (await res.json()) as AuthResponse & { access_token?: string };
+      if (!(data.access_token ?? data.accessToken) || !data.user) {
         clearAuth();
         return false;
       }
@@ -122,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, displayName, password }),
+        body: JSON.stringify({ email, display_name: displayName, password }),
       });
       if (!res.ok) {
         throw new Error(await parseErrorMessage(res, 'Registration failed.'));
@@ -146,9 +152,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(
     async (displayName: string): Promise<void> => {
-      const res = await apiFetch('/api/me/profile', {
+      const res = await apiFetch('/api/auth/me', {
         method: 'PATCH',
-        body: JSON.stringify({ displayName }),
+        body: JSON.stringify({ display_name: displayName }),
       });
       if (!res.ok) {
         throw new Error(await parseErrorMessage(res, 'Failed to update profile.'));
