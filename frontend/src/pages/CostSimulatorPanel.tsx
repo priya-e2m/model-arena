@@ -107,9 +107,11 @@ async function defaultFetchSimulation(params: {
   retry_rate?: number;
 }): Promise<CostSimulatorResponse> {
   const query = new URLSearchParams({
-    category: params.category,
-    monthly_volume: String(params.monthly_volume),
+    requests_per_month: String(params.monthly_volume),
   });
+  if (params.category !== 'All') {
+    query.set('category', params.category.toLowerCase().replace(/\s+/g, '_'));
+  }
   if (params.avg_input_tokens !== undefined && params.avg_input_tokens > 0) {
     query.set('avg_input_tokens', String(params.avg_input_tokens));
   }
