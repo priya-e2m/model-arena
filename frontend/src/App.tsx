@@ -6,7 +6,7 @@ import rehypeHighlight from 'rehype-highlight';
 import {
   Activity, AlertCircle, ArrowDownRight, ArrowRight, BarChart3, Check, ChevronDown,
   ChevronRight, CircleHelp, Clock3, Code2, Copy, FlaskConical,
-  History as HistoryIcon, Info, LoaderCircle, LogOut, Moon, MoreHorizontal, Play, RotateCcw,
+  History as HistoryIcon, Info, LoaderCircle, LogOut, Moon, Play, RotateCcw,
   Scale, Settings2, Sun, Monitor, Trophy, User as UserIcon, X,
 } from 'lucide-react';
 import { AUTH_ENABLED } from './config/auth';
@@ -20,7 +20,7 @@ import { RateLimitError, sanitizeNextPath } from './lib/rateLimit';
 import type { RateLimitInfo } from './lib/rateLimit';
 import { useRateLimitCountdown } from './hooks/useRateLimitCountdown';
 import {
-  armProviderTimeout, categories, describeChoice, getComparison, getLeaderboard,
+  categories, describeChoice, getComparison, getLeaderboard,
   getPrompts, getRound, getRounds, postRound, postVote, retryResponse,
 } from './mockApi';
 import type {
@@ -81,8 +81,6 @@ function AppShell() {
     const saved = localStorage.getItem('theme');
     return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
   });
-  const [devOpen, setDevOpen] = useState(false);
-  const [simulated, setSimulated] = useState(false);
   const [drawer, setDrawer] = useState<RoundRecord | null>(null);
 
   useEffect(() => {
