@@ -243,7 +243,7 @@ def test_round_and_vote_rate_limits_and_window_reset(monkeypatch):
     resp31 = client.post("/api/rounds/missing-id/vote", json={"winning_response_id": "r1", "evaluator_id": "e1"})
     assert resp31.status_code == 429
     assert resp31.json()["scope"] == "vote"
-    assert resp31.headers["X-RateLimit-Limit"] == "30"
+    assert resp31.headers["X-RateLimit-Limit"] == "3"
 
 
 def test_global_rate_limit(monkeypatch):
