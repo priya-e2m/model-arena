@@ -45,6 +45,15 @@ export function getInMemoryToken(): string | null {
   return inMemoryToken;
 }
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
+
+function resolveApiUrl(input: RequestInfo | URL): RequestInfo | URL {
+  if (typeof input === 'string' && input.startsWith('/api')) {
+    return `${API_BASE}${input.slice(4)}`;
+  }
+  return input;
+}
+
 export function setOnUnauthorized(handler: (() => void) | null): void {
   onUnauthorizedHandler = handler;
 }
@@ -56,7 +65,7 @@ async function performRefresh(): Promise<string | null> {
 
   refreshPromise = (async () => {
     try {
-      const res = await fetch('/api/auth/refresh', {
+      const res = await fetch(resolveApiUrl('/api/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -99,7 +108,8 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
     return headers;
   };
 
-  const response = await fetch(input, {
+  const target = resolveApiUrl(input);
+  const response = await fetch(target, {
     ...init,
     credentials: init.credentials ?? 'include',
     headers: buildHeaders(inMemoryToken),
@@ -120,7 +130,7 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
     return response;
   }
 
-  return fetch(input, {
+  return fetch(target, {
     ...init,
     credentials: init.credentials ?? 'include',
     headers: buildHeaders(newToken),
