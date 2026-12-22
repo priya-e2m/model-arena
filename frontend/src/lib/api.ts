@@ -74,13 +74,14 @@ async function performRefresh(): Promise<string | null> {
         setInMemoryToken(null);
         return null;
       }
-      const data = (await res.json()) as { accessToken?: string };
-      if (!data.accessToken) {
+      const data = (await res.json()) as { access_token?: string; accessToken?: string };
+      const token = data.access_token ?? data.accessToken;
+      if (!token) {
         setInMemoryToken(null);
         return null;
       }
-      setInMemoryToken(data.accessToken);
-      return data.accessToken;
+      setInMemoryToken(token);
+      return token;
     } catch {
       setInMemoryToken(null);
       return null;
